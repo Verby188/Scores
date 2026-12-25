@@ -1,1 +1,30 @@
 # Scores
+
+Application Android (Kotlin, Jetpack Compose) pour compter les points aux jeux de cartes. Elle fonctionne hors ligne, à partir d'Android 8.0.
+
+| Jeu | Gagnant | Fin de partie par défaut |
+|---|---|---|
+| Belote | plus haut, en équipes | 1000 points |
+| Manille | plus haut, en équipes | 100 points |
+| Tarot | plus haut | sans limite |
+| 5 Rois | plus bas | 11 manches |
+| Total 10 | plus haut | 5 manches |
+| Uno | plus haut | 500 points |
+| Skyjo | plus bas | 100 points |
+
+Ces réglages se modifient à la création de chaque partie.
+
+- Le joueur qui distribue est affiché et change à chaque manche.
+- On peut ajouter, retirer, faire revenir, renommer et réordonner les joueurs en cours de partie.
+- Les scores sont positifs ou négatifs ; chaque manche peut être corrigée ou supprimée.
+- Au tarot (3 à 5 joueurs), les scores se calculent à partir du contrat.
+- Les parties sont enregistrées automatiquement sur le téléphone.
+
+## Compiler
+
+Avec Android Studio, ou en ligne de commande (JDK 17 ou plus et SDK Android 35) :
+
+```
+./gradlew assembleDebug       # app/build/outputs/apk/debug/app-debug.apk
+./gradlew testDebugUnitTest   # tests ; captures d'écran dans app/build/captures
+```
