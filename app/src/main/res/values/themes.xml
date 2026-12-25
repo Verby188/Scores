@@ -1,0 +1,4 @@
+<resources>
+    <color name="ic_background">#1B5E43</color>
+    <style name="Theme.Scores" parent="android:Theme.Material.Light.NoActionBar" />
+</resources>
