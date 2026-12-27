@@ -131,12 +131,14 @@ class GameTest {
     }
 
     @Test fun `manille reussie chutee nulle et capot`() {
-        fun deal(p: Int, capot: Int? = null) = ContractDeal(1, 2, Split.of(ContractRules.MANILLE, p), 68, capot)
-        assertEquals(mapOf(1 to 40, 2 to 28), deal(40).scores)
-        assertEquals(mapOf(1 to 0, 2 to 68), deal(33).scores)
+        fun deal(p: Int, capot: Int? = null) = ContractDeal(1, 2, Split.of(ContractRules.MANILLE, p), 34, capot)
+        assertEquals(mapOf(1 to 6, 2 to 0), deal(40).scores)
+        assertEquals(mapOf(1 to 0, 2 to 1), deal(33).scores)
+        assertEquals(mapOf(1 to 0, 2 to 6), deal(28).scores)
+        assertEquals(Outcome.FAILED, deal(28).outcome)
         assertEquals(mapOf(1 to 0, 2 to 0), deal(34).scores)
         assertEquals(0, deal(34).pending)
-        assertEquals(mapOf(1 to 68, 2 to 0), deal(0, 1).scores)
+        assertEquals(mapOf(1 to 34, 2 to 0), deal(0, 1).scores)
     }
 
     @Test fun `une correction garde les points en litige`() {

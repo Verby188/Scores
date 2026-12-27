@@ -8,7 +8,7 @@ enum class ContractRules(val total: Int, val belote: Boolean, val carryTie: Bool
     /** La même, marquée à la dizaine. */
     BELOTE_ARRONDIE(160, true, true),
 
-    /** 60 points de cartes et 1 par pli. */
+    /** 60 points de cartes et 1 par pli ; seul le gagnant marque, ce qui dépasse la moitié (34). */
     MANILLE(68, false, false),
 }
 
@@ -78,10 +78,13 @@ data class ContractDeal(
     val scores: Map<Int, Int>
         get() = when {
             capotId != null -> winnerTakes(capotId, capotPoints)
+            rules == ContractRules.MANILLE -> mapOf(takerId to overHalf(points.first), defenderId to overHalf(points.second))
             outcome == Outcome.MADE -> mapOf(takerId to markedAttack + carried, defenderId to markedDefense)
             outcome == Outcome.FAILED -> winnerTakes(defenderId, rules.total)
-            else -> mapOf(takerId to 0, defenderId to if (rules.carryTie) markedDefense else 0)
+            else -> mapOf(takerId to 0, defenderId to markedDefense)
         }
+
+    private fun overHalf(points: Int) = (points - rules.total / 2).coerceAtLeast(0)
 
     /** Le perdant ne garde que sa belote-rebelote. */
     private fun winnerTakes(winner: Int, points: Int): Map<Int, Int> {

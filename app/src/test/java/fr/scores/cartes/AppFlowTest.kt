@@ -129,6 +129,21 @@ class AppFlowTest {
         text("410").assertExists()
     }
 
+    @Test fun manille_ecart_avec_34() {
+        setup("Manille", "Alice", "Bob", "Chloé", "David")
+        text("Commencer").performClick()
+        text("Saisir la manche 1").performClick()
+        choose("Équipe A", 0)
+        text("Points Équipe A").performScrollTo().performTextInput("40")
+        text("Équipe A +6   Équipe B 0").assertExists()
+        choose("Équipe B", 0)
+        text("Contrat chuté : le preneur ne dépasse pas 34").assertExists()
+        text("Équipe A +6   Équipe B 0").assertExists()
+        shot("manille")
+        choose("Équipe B", 1)
+        text("Équipe A 0   Équipe B +34").assertExists()
+    }
+
     @Test fun total_10_cartes_restantes_puis_correction() {
         setup("Total 10", "Alice", "Bob", "Chloé", "David")
         text("Commencer").performClick()

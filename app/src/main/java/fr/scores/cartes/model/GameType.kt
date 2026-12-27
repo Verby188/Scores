@@ -32,7 +32,7 @@ enum class GameType(
     val capotPoints: Int?
         get() = when (this) {
             BELOTE -> 252
-            MANILLE -> 68
+            MANILLE -> 34
             else -> null
         }
 

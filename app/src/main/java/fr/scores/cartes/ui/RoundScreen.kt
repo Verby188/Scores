@@ -256,7 +256,7 @@ private fun ContractForm(
                 ContractRules.BELOTE -> "Sur 162, dix de der compris, sans la belote-rebelote."
                 ContractRules.BELOTE_ARRONDIE ->
                     "Sur 160, sans la belote-rebelote. Vous pouvez taper les points exacts, ils seront arrondis."
-                ContractRules.MANILLE -> "Sur 68, plis compris."
+                ContractRules.MANILLE -> "Sur 68, plis compris. Le gagnant marque ce qui dépasse 34."
             },
             style = MaterialTheme.typography.bodySmall,
         )
@@ -282,9 +282,11 @@ private fun ContractForm(
             when {
                 deal.capotId != null -> "Capot !"
                 deal.outcome == Outcome.MADE -> "Contrat réussi"
+                rules == ContractRules.MANILLE && deal.outcome == Outcome.FAILED ->
+                    "Contrat chuté : le preneur ne dépasse pas 34"
                 deal.outcome == Outcome.FAILED -> "Contrat chuté : le preneur est dedans"
                 rules.carryTie -> "Litige : ${deal.pending} points remis en jeu"
-                else -> "Égalité : coup nul"
+                else -> "34 partout : le preneur ne dépasse pas 34, coup nul"
             },
             style = MaterialTheme.typography.titleMedium,
         )
