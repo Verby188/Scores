@@ -52,7 +52,9 @@ import fr.scores.cartes.model.Outcome
 import fr.scores.cartes.model.Player
 import fr.scores.cartes.model.Side
 import fr.scores.cartes.model.Slam
+import fr.scores.cartes.model.Split
 import fr.scores.cartes.model.TarotDeal
+import fr.scores.cartes.model.Total10Deal
 
 /** Saisie d'une nouvelle manche, ou correction de la manche [index] si elle existe déjà. */
 @Composable
@@ -62,11 +64,15 @@ fun RoundScreen(game: Game, index: Int, onBack: () -> Unit, onSave: (Map<Int, In
     // Une liste (et non une Map) pour survivre à la rotation de l'écran.
     var texts by rememberSaveable { mutableStateOf(entries.map { existing?.scores?.get(it.id)?.toString().orEmpty() }) }
     var confirmDelete by remember { mutableStateOf(false) }
-    val rules = game.type.contract?.takeIf { entries.size == 2 }
+    val rules = game.contract?.takeIf { entries.size == 2 }
     val canCompute = rules != null ||
-        (game.type == GameType.TAROT && game.teams.isEmpty() && entries.size in 3..5)
+        (game.type == GameType.TAROT && game.teams.isEmpty() && entries.size in 3..5) ||
+        game.type == GameType.TOTAL_10
+    // Une manche de Total 10 déjà marquée se corrige avec le même formulaire.
+    val total10 = existing?.scores?.takeIf { game.type == GameType.TOTAL_10 && it.keys == entries.map { e -> e.id }.toSet() }
+        ?.let(Total10Deal::from)
     val carried = game.pendingBefore(index)
-    var manual by rememberSaveable { mutableStateOf(!canCompute || existing != null) }
+    var manual by rememberSaveable { mutableStateOf(!canCompute || (existing != null && total10 == null)) }
 
     Scaffold(
         topBar = {
@@ -95,7 +101,7 @@ fun RoundScreen(game: Game, index: Int, onBack: () -> Unit, onSave: (Map<Int, In
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (canCompute) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(!manual, { manual = false }, { Text("Calcul du contrat") })
+                FilterChip(!manual, { manual = false }, { Text(if (game.type == GameType.TOTAL_10) "Cartes restantes" else "Calcul du contrat") })
                 FilterChip(manual, { manual = true }, { Text("Saisie libre") })
             }
             if (carried > 0) Text(
@@ -105,6 +111,8 @@ fun RoundScreen(game: Game, index: Int, onBack: () -> Unit, onSave: (Map<Int, In
             )
             if (!manual && rules != null) {
                 ContractForm(rules, entries, game.capotPoints ?: rules.total, carried, onSave)
+            } else if (!manual && game.type == GameType.TOTAL_10) {
+                Total10Form(entries, total10) { onSave(it, 0) }
             } else if (!manual) {
                 TarotForm(game.players.filter { p -> entries.any { it.id == p.id } }) { onSave(it, 0) }
             } else {
@@ -153,27 +161,67 @@ fun RoundScreen(game: Game, index: Int, onBack: () -> Unit, onSave: (Map<Int, In
     )
 }
 
-/** Deux champs liés : remplir l'un donne à l'autre le reste du [total]. [first] est la valeur du premier. */
+/** Deux champs liés : remplir l'un donne à l'autre le reste. */
 @Composable
-private fun PointsPair(labelA: String, labelB: String, total: Int, first: String, onChange: (String) -> Unit) {
+private fun PointsPair(
+    labelA: String,
+    valueA: String,
+    labelB: String,
+    valueB: String,
+    max: Int,
+    onChange: (text: String, first: Boolean) -> Unit,
+) {
     @Composable
-    fun RowScope.Field(label: String, value: String, onValue: (Int?) -> Unit) = OutlinedTextField(
+    fun RowScope.Field(label: String, value: String, first: Boolean) = NumberField(label, value, max, Modifier.weight(1f)) {
+        onChange(it, first)
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Field(labelA, valueA, true)
+        Field(labelB, valueB, false)
+    }
+}
+
+@Composable
+private fun NumberField(label: String, value: String, max: Int, modifier: Modifier, onChange: (String) -> Unit) =
+    OutlinedTextField(
         value = value,
         onValueChange = { v ->
-            if (v.isEmpty()) onValue(null)
-            else if (v.length <= 4 && v.all { it in '0'..'9' } && v.toInt() <= total) onValue(v.toInt())
+            if (v.isEmpty() || (v.length <= 4 && v.all { it in '0'..'9' } && v.toInt() <= max)) onChange(v)
         },
-        modifier = Modifier.weight(1f),
+        modifier = modifier,
         label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
     )
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Field(labelA, first) { onChange(it?.toString().orEmpty()) }
-        Field(labelB, first.toIntOrNull()?.let { "${total - it}" }.orEmpty()) { b ->
-            onChange(b?.let { "${total - it}" }.orEmpty())
+
+/** Total 10 : qui l'a annoncé, et combien de cartes restent aux autres. */
+@Composable
+private fun Total10Form(entries: List<Entry>, initial: Total10Deal?, onSave: (Map<Int, Int>) -> Unit) {
+    var winner by rememberSaveable { mutableStateOf(initial?.winnerId) }
+    var cards by rememberSaveable { mutableStateOf(entries.map { initial?.cardsLeft?.get(it.id)?.toString().orEmpty() }) }
+
+    Choices("Qui a fait Total 10 ?", entries, entries.find { it.id == winner }, { it.name }) { winner = it.id }
+    val winnerId = winner
+    var deal: Total10Deal? = null
+    if (winnerId == null) {
+        Text("Choisissez le joueur qui a annoncé Total 10.", style = MaterialTheme.typography.bodySmall)
+    } else {
+        Text("Cartes non combinées des autres joueurs", style = MaterialTheme.typography.labelLarge)
+        entries.forEachIndexed { i, entry ->
+            if (entry.id != winnerId) NumberField(
+                "Cartes restantes de ${entry.name}", cards[i], 10, Modifier.fillMaxWidth(),
+            ) { v -> cards = cards.toMutableList().also { it[i] = v } }
+        }
+        val left = entries.zip(cards).filter { it.first.id != winnerId }.associate { (e, c) -> e.id to c.toIntOrNull() }
+        if (left.values.any { it == null }) {
+            Text("Indiquez 0 s'il ne reste aucune carte.", style = MaterialTheme.typography.bodySmall)
+        } else {
+            val complete = Total10Deal(winnerId, left.mapValues { it.value ?: 0 })
+            deal = complete
+            Text(entries.joinToString("   ") { "${it.name} ${signed(complete.scores.getValue(it.id))}" })
         }
     }
+    Button({ deal?.let { onSave(it.scores) } }, Modifier.fillMaxWidth(), enabled = deal != null) { Text("Enregistrer") }
 }
 
 /** Belote et manille : le résultat dépend du preneur. */
@@ -188,16 +236,28 @@ private fun ContractForm(
     val (a, b) = sides
     var taker by rememberSaveable { mutableStateOf<Int?>(null) }
     var points by rememberSaveable { mutableStateOf("") }
+    // Le camp dont les points ont été tapés ; ceux de l'autre sont déduits.
+    var typedFirst by rememberSaveable { mutableStateOf(true) }
     var capot by rememberSaveable { mutableStateOf<Int?>(null) }
     var belote by rememberSaveable { mutableStateOf<Int?>(null) }
     val sideOrNone = listOf<Entry?>(null) + sides
 
     Choices("Preneur", sides, sides.find { it.id == taker }, { it.name }) { taker = it.id }
     Choices("Capot (tous les plis)", sideOrNone, sides.find { it.id == capot }, { it?.name ?: "Non" }) { capot = it?.id }
+    val split = points.toIntOrNull()?.let { Split.of(rules, it) }?.let { if (typedFirst) it else it.swapped() }
     if (capot == null) {
-        PointsPair("Points ${a.name}", "Points ${b.name}", rules.total, points) { points = it }
+        PointsPair(
+            "Points ${a.name}", if (typedFirst) points else split?.markedFirst?.toString().orEmpty(),
+            "Points ${b.name}", if (!typedFirst) points else split?.markedSecond?.toString().orEmpty(),
+            Split.maxInput(rules),
+        ) { text, first -> points = text; typedFirst = first }
         Text(
-            "Sur ${rules.total}" + if (rules.belote) ", dix de der compris, sans la belote-rebelote." else ", plis compris.",
+            when (rules) {
+                ContractRules.BELOTE -> "Sur 162, dix de der compris, sans la belote-rebelote."
+                ContractRules.BELOTE_ARRONDIE ->
+                    "Sur 160, sans la belote-rebelote. Vous pouvez taper les points exacts, ils seront arrondis."
+                ContractRules.MANILLE -> "Sur 68, plis compris."
+            },
             style = MaterialTheme.typography.bodySmall,
         )
     }
@@ -206,12 +266,10 @@ private fun ContractForm(
     }
 
     val takerId = taker
-    val pointsA = points.toIntOrNull()
-    val deal = if (takerId == null || (pointsA == null && capot == null)) null else ContractDeal(
-        rules = rules,
+    val deal = if (takerId == null || (split == null && capot == null)) null else ContractDeal(
         takerId = takerId,
         defenderId = if (takerId == a.id) b.id else a.id,
-        takerPoints = (pointsA ?: 0).let { if (takerId == a.id) it else rules.total - it },
+        points = (split ?: Split.of(rules, 0)).let { if (takerId == a.id) it else it.swapped() },
         capotPoints = capotPoints,
         capotId = capot,
         beloteId = belote,
@@ -258,7 +316,11 @@ private fun TarotForm(players: List<Player>, onSave: (Map<Int, Int>) -> Unit) {
     }
     Choices("Contrat", Contract.entries, contract, { it.label }) { contract = it }
     Choices("Bouts du preneur", (0..3).toList(), oudlers, { "$it" }) { oudlers = it }
-    PointsPair("Points du preneur", "Points de la défense", 91, points) { points = it }
+    PointsPair(
+        "Points du preneur", points,
+        "Points de la défense", points.toIntOrNull()?.let { "${91 - it}" }.orEmpty(),
+        91,
+    ) { text, first -> points = if (first) text else text.toIntOrNull()?.let { "${91 - it}" }.orEmpty() }
     Text("Contrat à ${TarotDeal.NEEDED[oudlers]} points", style = MaterialTheme.typography.bodySmall)
     Choices("Petit au bout", Side.entries, petit, { it.label }) { petit = it }
     Choices("Poignée", Handful.entries, handful, { it.label }) { handful = it }

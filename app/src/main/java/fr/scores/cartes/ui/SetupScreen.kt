@@ -57,7 +57,9 @@ fun SetupScreen(type: GameType, lastNames: List<String>, onBack: () -> Unit, onS
     var target by rememberSaveable { mutableStateOf(type.target?.toString().orEmpty()) }
     var maxRounds by rememberSaveable { mutableStateOf(type.maxRounds?.toString().orEmpty()) }
 
-    var capot by rememberSaveable { mutableStateOf(type.capotPoints?.toString().orEmpty()) }
+    var rounded by rememberSaveable { mutableStateOf(type == GameType.BELOTE) }
+    fun defaultCapot() = (if (rounded) 250 else type.capotPoints)?.toString().orEmpty()
+    var capot by rememberSaveable { mutableStateOf(defaultCapot()) }
 
     val clean = names.map { it.trim() }
     val error = when {
@@ -80,7 +82,8 @@ fun SetupScreen(type: GameType, lastNames: List<String>, onBack: () -> Unit, onS
             highWins = highWins,
             target = target.toIntOrNull()?.takeIf { it > 0 },
             maxRounds = maxRounds.toIntOrNull()?.takeIf { it > 0 },
-            capotPoints = capot.toIntOrNull() ?: type.capotPoints,
+            capotPoints = (capot.toIntOrNull() ?: defaultCapot().toIntOrNull()),
+            rounded = rounded,
         ),
     )
 
@@ -158,6 +161,13 @@ fun SetupScreen(type: GameType, lastNames: List<String>, onBack: () -> Unit, onS
                 "Laissez vide pour jouer sans limite.",
                 style = MaterialTheme.typography.bodySmall,
             )
+            if (type == GameType.BELOTE) Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Arrondir aux dizaines (sur 160)", Modifier.weight(1f))
+                Switch(
+                    rounded, { rounded = it; capot = defaultCapot() },
+                    Modifier.semantics { contentDescription = "Arrondir aux dizaines" },
+                )
+            }
             if (type.capotPoints != null) LimitField("Points du capot", capot, Modifier.fillMaxWidth()) { capot = it }
             Spacer(Modifier.height(16.dp))
         }

@@ -5,18 +5,49 @@ enum class ContractRules(val total: Int, val belote: Boolean, val carryTie: Bool
     /** 152 points de cartes et 10 de der. */
     BELOTE(162, true, true),
 
+    /** La même, marquée à la dizaine. */
+    BELOTE_ARRONDIE(160, true, true),
+
     /** 60 points de cartes et 1 par pli. */
     MANILLE(68, false, false),
+}
+
+/**
+ * Partage des points d'une donne. [first] et [second] servent à savoir qui a gagné ; à la belote arrondie, ce sont
+ * les points réels (sur 162) si l'un des deux n'est pas une dizaine, sinon les points déjà arrondis (sur 160).
+ */
+data class Split(val rules: ContractRules, val first: Int, val second: Int) {
+    val markedFirst: Int
+        get() = when {
+            rules != ContractRules.BELOTE_ARRONDIE -> first
+            first >= second -> roundUpFromSix(first)
+            else -> rules.total - roundUpFromSix(second)
+        }
+    val markedSecond get() = rules.total - markedFirst
+
+    fun swapped() = Split(rules, second, first)
+
+    // On arrondit le plus grand et l'autre reçoit la différence : le total reste 160 quel que soit le camp saisi.
+    private fun roundUpFromSix(points: Int) = (points + 4) / 10 * 10
+
+    companion object {
+        fun maxInput(rules: ContractRules) = if (rules == ContractRules.BELOTE_ARRONDIE) 162 else rules.total
+
+        /** [points] est ce qu'a fait le premier camp. */
+        fun of(rules: ContractRules, points: Int): Split {
+            val exact = rules == ContractRules.BELOTE_ARRONDIE && points % 10 != 0
+            return Split(rules, points, (if (exact) 162 else rules.total) - points)
+        }
+    }
 }
 
 enum class Outcome { MADE, FAILED, TIE }
 
 data class ContractDeal(
-    val rules: ContractRules,
     val takerId: Int,
     val defenderId: Int,
-    /** Points faits par le preneur, hors belote-rebelote ; ignorés en cas de capot. */
-    val takerPoints: Int,
+    /** Partage preneur / défense, hors belote-rebelote ; ignorés en cas de capot. */
+    val points: Split,
     val capotPoints: Int,
     /** Camp qui a fait tous les plis. */
     val capotId: Int? = null,
@@ -25,9 +56,13 @@ data class ContractDeal(
     /** Points restés en litige à la manche précédente, pour le gagnant de celle-ci. */
     val carried: Int = 0,
 ) {
+    private val rules get() = points.rules
+
     private fun belote(id: Int) = if (id == beloteId) 20 else 0
-    private val attack get() = takerPoints + belote(takerId)
-    private val defense get() = rules.total - takerPoints + belote(defenderId)
+    private val attack get() = points.first + belote(takerId)
+    private val defense get() = points.second + belote(defenderId)
+    private val markedAttack get() = points.markedFirst + belote(takerId)
+    private val markedDefense get() = points.markedSecond + belote(defenderId)
 
     val outcome: Outcome
         get() = when {
@@ -38,14 +73,14 @@ data class ContractDeal(
         }
 
     /** Points remis en jeu à la manche suivante. */
-    val pending get() = if (outcome == Outcome.TIE && rules.carryTie) carried + attack else 0
+    val pending get() = if (outcome == Outcome.TIE && rules.carryTie) carried + markedAttack else 0
 
     val scores: Map<Int, Int>
         get() = when {
             capotId != null -> winnerTakes(capotId, capotPoints)
-            outcome == Outcome.MADE -> mapOf(takerId to attack + carried, defenderId to defense)
+            outcome == Outcome.MADE -> mapOf(takerId to markedAttack + carried, defenderId to markedDefense)
             outcome == Outcome.FAILED -> winnerTakes(defenderId, rules.total)
-            else -> mapOf(takerId to 0, defenderId to if (rules.carryTie) defense else 0)
+            else -> mapOf(takerId to 0, defenderId to if (rules.carryTie) markedDefense else 0)
         }
 
     /** Le perdant ne garde que sa belote-rebelote. */

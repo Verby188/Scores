@@ -18,7 +18,9 @@ Ces réglages se modifient à la création de chaque partie.
 - On peut ajouter, retirer, faire revenir, renommer et réordonner les joueurs en cours de partie.
 - Les scores sont positifs ou négatifs ; chaque manche peut être corrigée ou supprimée.
 - À la belote et à la manille (deux équipes ou deux joueurs), les scores dépendent du preneur : on saisit les points d'un camp, l'autre reçoit la différence. Chute, capot, belote-rebelote et litige sont gérés.
+- La belote se compte par défaut à la dizaine (160 points, capot à 250), ou sur 162.
 - Au tarot (3 à 5 joueurs), les scores se calculent à partir du contrat, chelem compris.
+- Au Total 10, on indique qui l'a annoncé et le nombre de cartes restantes des autres.
 - Les parties sont enregistrées automatiquement sur le téléphone.
 
 ## Compiler

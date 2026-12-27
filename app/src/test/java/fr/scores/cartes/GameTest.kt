@@ -103,7 +103,7 @@ class GameTest {
     }
 
     private fun belote(points: Int, capot: Int? = null, belote: Int? = null, carried: Int = 0) =
-        ContractDeal(ContractRules.BELOTE, 1, 2, points, 252, capot, belote, carried)
+        ContractDeal(1, 2, Split.of(ContractRules.BELOTE, points), 252, capot, belote, carried)
 
     @Test fun `belote reussie ou chutee`() {
         assertEquals(mapOf(1 to 100, 2 to 62), belote(100).scores)
@@ -131,7 +131,7 @@ class GameTest {
     }
 
     @Test fun `manille reussie chutee nulle et capot`() {
-        fun deal(p: Int, capot: Int? = null) = ContractDeal(ContractRules.MANILLE, 1, 2, p, 68, capot)
+        fun deal(p: Int, capot: Int? = null) = ContractDeal(1, 2, Split.of(ContractRules.MANILLE, p), 68, capot)
         assertEquals(mapOf(1 to 40, 2 to 28), deal(40).scores)
         assertEquals(mapOf(1 to 0, 2 to 68), deal(33).scores)
         assertEquals(mapOf(1 to 0, 2 to 0), deal(34).scores)
@@ -149,5 +149,42 @@ class GameTest {
         // Petite, 0 bout, 0 point : -(25 + 56) - 200 = -281
         val d = TarotDeal(0, null, Contract.PETITE, 0, 0, slam = Slam.DEFENSE)
         assertEquals(mapOf(0 to -562, 1 to 281, 2 to 281), d.scores(listOf(0, 1, 2)))
+    }
+
+    private fun rounded(points: Int, capot: Int? = null, belote: Int? = null) =
+        ContractDeal(1, 2, Split.of(ContractRules.BELOTE_ARRONDIE, points), 250, capot, belote)
+
+    @Test fun `belote arrondie a la dizaine`() {
+        assertEquals(mapOf(1 to 100, 2 to 60), rounded(100).scores)
+        assertEquals(mapOf(1 to 100, 2 to 60), rounded(97).scores)
+        assertEquals(mapOf(1 to 0, 2 to 160), rounded(70).scores)
+        assertEquals(mapOf(1 to 120, 2 to 60), rounded(100, belote = 1).scores)
+        assertEquals(mapOf(1 to 250, 2 to 0), rounded(0, capot = 1).scores)
+    }
+
+    @Test fun `les points exacts decident du gagnant avant l arrondi`() {
+        assertEquals(mapOf(1 to 80, 2 to 80), rounded(82).scores)
+        assertEquals(Outcome.MADE, rounded(82).outcome)
+        assertEquals(Outcome.FAILED, rounded(78).outcome)
+        assertEquals(Outcome.TIE, rounded(81).outcome)
+        assertEquals(Outcome.TIE, rounded(80).outcome)
+        assertEquals(80, rounded(80).pending)
+    }
+
+    @Test fun `l arrondi ne depend pas du camp saisi et fait toujours 160`() {
+        for (p in 0..162) if (p % 10 != 0 && (162 - p) % 10 != 0) {
+            val s = Split.of(ContractRules.BELOTE_ARRONDIE, p)
+            assertEquals(s, Split.of(ContractRules.BELOTE_ARRONDIE, 162 - p).swapped())
+            assertEquals(160, s.markedFirst + s.markedSecond)
+            assertEquals("$p", 0, s.markedFirst % 10)
+            assertTrue("$p", kotlin.math.abs(s.markedFirst - p) <= 6)
+        }
+    }
+
+    @Test fun `total 10`() {
+        val d = Total10Deal(1, mapOf(0 to 4, 2 to 0))
+        assertEquals(mapOf(0 to -4, 1 to 10, 2 to 0), d.scores)
+        assertEquals(d, Total10Deal.from(d.scores))
+        assertNull(Total10Deal.from(mapOf(0 to 3, 1 to 10)))
     }
 }

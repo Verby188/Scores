@@ -44,7 +44,10 @@ data class Game(
     val target: Int? = type.target,
     val maxRounds: Int? = type.maxRounds,
     val capotPoints: Int? = type.capotPoints,
+    /** Belote marquée à la dizaine, sur 160 ; faux pour les parties créées avant cette option. */
+    val rounded: Boolean = false,
 ) {
+    val contract get() = if (rounded && type == GameType.BELOTE) ContractRules.BELOTE_ARRONDIE else type.contract
     val activePlayers get() = players.filter { it.active }
     val dealer get() = players.first { it.id == dealerId }
     val nextDealer get() = players.first { it.id == activeAfter(dealerId) }
