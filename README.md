@@ -17,7 +17,8 @@ Ces réglages se modifient à la création de chaque partie.
 - Le joueur qui distribue est affiché et change à chaque manche.
 - On peut ajouter, retirer, faire revenir, renommer et réordonner les joueurs en cours de partie.
 - Les scores sont positifs ou négatifs ; chaque manche peut être corrigée ou supprimée.
-- Au tarot (3 à 5 joueurs), les scores se calculent à partir du contrat.
+- À la belote et à la manille (deux équipes ou deux joueurs), les scores dépendent du preneur : on saisit les points d'un camp, l'autre reçoit la différence. Chute, capot, belote-rebelote et litige sont gérés.
+- Au tarot (3 à 5 joueurs), les scores se calculent à partir du contrat, chelem compris.
 - Les parties sont enregistrées automatiquement sur le téléphone.
 
 ## Compiler

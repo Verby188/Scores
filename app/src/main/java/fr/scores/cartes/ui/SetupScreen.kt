@@ -3,7 +3,9 @@ package fr.scores.cartes.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -55,6 +57,8 @@ fun SetupScreen(type: GameType, lastNames: List<String>, onBack: () -> Unit, onS
     var target by rememberSaveable { mutableStateOf(type.target?.toString().orEmpty()) }
     var maxRounds by rememberSaveable { mutableStateOf(type.maxRounds?.toString().orEmpty()) }
 
+    var capot by rememberSaveable { mutableStateOf(type.capotPoints?.toString().orEmpty()) }
+
     val clean = names.map { it.trim() }
     val error = when {
         clean.any { it.isEmpty() } -> "Indiquez le nom de chaque joueur"
@@ -76,6 +80,7 @@ fun SetupScreen(type: GameType, lastNames: List<String>, onBack: () -> Unit, onS
             highWins = highWins,
             target = target.toIntOrNull()?.takeIf { it > 0 },
             maxRounds = maxRounds.toIntOrNull()?.takeIf { it > 0 },
+            capotPoints = capot.toIntOrNull() ?: type.capotPoints,
         ),
     )
 
@@ -151,9 +156,10 @@ fun SetupScreen(type: GameType, lastNames: List<String>, onBack: () -> Unit, onS
             }
             Text(
                 "Laissez vide pour jouer sans limite.",
-                Modifier.padding(bottom = 16.dp),
                 style = MaterialTheme.typography.bodySmall,
             )
+            if (type.capotPoints != null) LimitField("Points du capot", capot, Modifier.fillMaxWidth()) { capot = it }
+            Spacer(Modifier.height(16.dp))
         }
     }
 }

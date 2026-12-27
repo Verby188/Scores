@@ -56,9 +56,9 @@ fun GameScreen(game: Game, onChange: ((Game) -> Game) -> Unit, onBack: () -> Uni
             game = game,
             index = round,
             onBack = { editing = null },
-            onSave = { scores ->
+            onSave = { scores, pending ->
                 editing = null
-                onChange { if (round >= it.rounds.size) it.addRound(scores) else it.editRound(round, scores) }
+                onChange { if (round >= it.rounds.size) it.addRound(scores, pending) else it.editRound(round, scores, pending) }
             },
             onDelete = { editing = null; onChange { it.deleteRound(round) } },
         )
@@ -137,6 +137,8 @@ private fun DealerCard(game: Game, onPick: (Int) -> Unit) {
                 )
                 Text(info.joinToString(" · "), style = MaterialTheme.typography.labelLarge)
                 Text("${game.dealer.name} distribue", style = MaterialTheme.typography.headlineSmall)
+                val pending = game.pendingBefore(game.rounds.size)
+                if (pending > 0) Text("$pending points en litige", style = MaterialTheme.typography.bodyMedium)
                 Text("Ensuite : ${game.nextDealer.name}", style = MaterialTheme.typography.bodyMedium)
             }
             Box {

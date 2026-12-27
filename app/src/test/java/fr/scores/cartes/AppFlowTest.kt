@@ -90,6 +90,7 @@ class AppFlowTest {
         text("Commencer").performClick()
         text("Alice, Chloé").assertExists()
         text("Saisir la manche 1").performClick()
+        text("Saisie libre").performClick()
         score("Équipe A", "1010")
         score("Équipe B", "152")
         text("Enregistrer").performClick()
@@ -101,13 +102,40 @@ class AppFlowTest {
         text("Saisir la manche 1").assertIsDisplayed()
     }
 
+    /** Choisit la [n]e option portant ce nom : preneur, capot, puis belote-rebelote. */
+    private fun choose(name: String, n: Int) = rule.onAllNodesWithText(name)[n].performScrollTo().performClick()
+
+    @Test fun belote_preneur_litige_puis_capot() {
+        setup("Belote", "Alice", "Bob", "Chloé", "David")
+        text("Commencer").performClick()
+
+        text("Saisir la manche 1").performClick()
+        choose("Équipe B", 0)
+        text("Points Équipe A").performScrollTo().performTextInput("81")
+        text("Litige : 81 points remis en jeu").assertExists()
+        text("Enregistrer").performScrollTo().performClick()
+        text("81 points en litige").assertIsDisplayed()
+
+        text("Saisir la manche 2").performClick()
+        choose("Équipe A", 0)
+        text("Points Équipe B").performScrollTo().performTextInput("62")
+        text("Équipe A +181   Équipe B +62").assertExists()
+        shot("belote_contrat")
+        choose("Équipe A", 1)
+        choose("Équipe B", 2)
+        text("Équipe A +333   Équipe B +20").assertExists()
+        shot("belote_capot")
+        text("Enregistrer").performScrollTo().performClick()
+        text("414").assertExists()
+    }
+
     @Test fun tarot_calcul_du_contrat() {
         setup("Tarot", "Alice", "Bob", "Chloé", "David")
         text("Commencer").performClick()
         text("Saisir la manche 1").performClick()
         text("Alice").performClick()
         text("2").performClick()
-        text("Points du preneur (sur 91)").performTextInput("49")
+        text("Points de la défense").performTextInput("42")
         text("Contrat réussi de 8").assertExists()
         shot("tarot")
         text("Enregistrer").performScrollTo().performClick()

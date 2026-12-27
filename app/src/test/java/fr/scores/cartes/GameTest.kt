@@ -101,4 +101,53 @@ class GameTest {
         assertEquals(200, d.copy(partnerId = null).scores(ids)[0])
         assertEquals(0, d.scores(ids).values.sum())
     }
+
+    private fun belote(points: Int, capot: Int? = null, belote: Int? = null, carried: Int = 0) =
+        ContractDeal(ContractRules.BELOTE, 1, 2, points, 252, capot, belote, carried)
+
+    @Test fun `belote reussie ou chutee`() {
+        assertEquals(mapOf(1 to 100, 2 to 62), belote(100).scores)
+        assertEquals(mapOf(1 to 0, 2 to 162), belote(70).scores)
+    }
+
+    @Test fun `la belote-rebelote compte pour le contrat et reste au perdant`() {
+        assertEquals(mapOf(1 to 95, 2 to 87), belote(75, belote = 1).scores)
+        assertEquals(mapOf(1 to 20, 2 to 162), belote(60, belote = 1).scores)
+        assertEquals(mapOf(1 to 0, 2 to 182), belote(85, belote = 2).scores)
+    }
+
+    @Test fun `capot de belote pour chaque camp`() {
+        assertEquals(mapOf(1 to 252, 2 to 20), belote(0, capot = 1, belote = 2).scores)
+        assertEquals(mapOf(1 to 20, 2 to 252), belote(0, capot = 2, belote = 1).scores)
+    }
+
+    @Test fun `litige remis en jeu et cumule`() {
+        val tie = belote(81)
+        assertEquals(mapOf(1 to 0, 2 to 81), tie.scores)
+        assertEquals(81, tie.pending)
+        assertEquals(162, belote(81, carried = 81).pending)
+        assertEquals(mapOf(1 to 181, 2 to 62), belote(100, carried = 81).scores)
+        assertEquals(mapOf(1 to 0, 2 to 243), belote(50, carried = 81).scores)
+    }
+
+    @Test fun `manille reussie chutee nulle et capot`() {
+        fun deal(p: Int, capot: Int? = null) = ContractDeal(ContractRules.MANILLE, 1, 2, p, 68, capot)
+        assertEquals(mapOf(1 to 40, 2 to 28), deal(40).scores)
+        assertEquals(mapOf(1 to 0, 2 to 68), deal(33).scores)
+        assertEquals(mapOf(1 to 0, 2 to 0), deal(34).scores)
+        assertEquals(0, deal(34).pending)
+        assertEquals(mapOf(1 to 68, 2 to 0), deal(0, 1).scores)
+    }
+
+    @Test fun `une correction garde les points en litige`() {
+        val g = game().addRound(emptyMap(), 81)
+        assertEquals(81, g.editRound(0, mapOf(0 to 1)).pendingBefore(1))
+        assertEquals(0, g.editRound(0, emptyMap(), 0).pendingBefore(1))
+    }
+
+    @Test fun `chelem de la defense au tarot`() {
+        // Petite, 0 bout, 0 point : -(25 + 56) - 200 = -281
+        val d = TarotDeal(0, null, Contract.PETITE, 0, 0, slam = Slam.DEFENSE)
+        assertEquals(mapOf(0 to -562, 1 to 281, 2 to 281), d.scores(listOf(0, 1, 2)))
+    }
 }
