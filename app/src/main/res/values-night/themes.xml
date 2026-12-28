@@ -1,3 +1,6 @@
 <resources>
-    <style name="Theme.Scores" parent="android:Theme.Material.NoActionBar" />
+    <color name="window">#111412</color>
+    <style name="Theme.Scores" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/window</item>
+    </style>
 </resources>

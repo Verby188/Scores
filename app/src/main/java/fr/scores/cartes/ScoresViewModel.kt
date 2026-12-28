@@ -10,18 +10,29 @@ import fr.scores.cartes.data.SavedState
 import fr.scores.cartes.model.Game
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 class ScoresViewModel(app: Application) : AndroidViewModel(app) {
     private val store = GameStore(File(app.filesDir, "parties.json"))
 
+    private val writer = Executors.newSingleThreadExecutor()
+
     var state by mutableStateOf(store.load())
         private set
+
+    /** Attend la fin des sauvegardes : l'écran peut être rouvert, et le fichier relu, juste après. */
+    override fun onCleared() {
+        writer.shutdown()
+        writer.awaitTermination(2, TimeUnit.SECONDS)
+    }
 
     fun game(id: String) = state.games.find { it.id == id }
 
     private fun commit(new: SavedState) {
         state = new
-        store.save(new)
+        // Hors du fil d'affichage ; un seul fil, donc les sauvegardes restent dans l'ordre.
+        writer.execute { store.save(new) }
     }
 
     fun create(game: Game): String {

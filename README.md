@@ -29,6 +29,6 @@ Ces réglages se modifient à la création de chaque partie.
 Avec Android Studio, ou en ligne de commande (JDK 17 ou plus et SDK Android 35) :
 
 ```
-./gradlew assembleDebug       # app/build/outputs/apk/debug/app-debug.apk
+./gradlew assembleRelease     # app/build/outputs/apk/release/app-release.apk, la version fluide à installer
 ./gradlew testDebugUnitTest   # tests ; captures d'écran dans app/build/captures
 ```

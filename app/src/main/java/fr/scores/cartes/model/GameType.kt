@@ -16,10 +16,10 @@ enum class GameType(
 ) {
     BELOTE("Belote", "♠", true, 1000, null, true, 4, "Deux équipes, première à 1000 points"),
     MANILLE("Manille", "♣", true, 100, null, true, 4, "Deux équipes, première à 100 points"),
-    TAROT("Tarot", "★", true, null, null, false, 4, "Calcul automatique du contrat, 3 à 5 joueurs"),
+    TAROT("Tarot", "★", true, null, null, false, 4, "Calcul du contrat, 3 à 5 joueurs"),
     CINQ_ROIS("5 Rois", "♛", false, null, 11, false, 4, "11 manches, le plus petit total gagne"),
-    TOTAL_10("Total 10", "10", true, null, 5, false, 4, "5 manches, +10 au gagnant, points négatifs pour les autres"),
-    UNO("Uno", "U", true, 500, null, false, 4, "Le gagnant marque les cartes adverses, premier à 500"),
+    TOTAL_10("Total 10", "10", true, null, 5, false, 4, "5 manches, le plus haut total gagne"),
+    UNO("Uno", "U", true, 500, null, false, 4, "Premier à 500 points"),
     SKYJO("Skyjo", "▦", false, 100, null, false, 4, "Fin à 100 points, le plus petit total gagne");
 
     val contract: ContractRules?

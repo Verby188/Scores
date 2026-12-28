@@ -35,11 +35,18 @@ class AppFlowTest {
     private fun text(t: String) = rule.onNodeWithText(t)
     private fun desc(d: String) = rule.onNodeWithContentDescription(d)
 
+    /** Fait défiler la liste de l'écran jusqu'à ce texte. */
+    private fun bring(t: String): SemanticsNodeInteraction {
+        rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(t))
+        return text(t)
+    }
+
     private fun setup(type: String, vararg names: String) {
-        rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(type))
-        text(type).performClick()
+        bring(type).performClick()
         names.forEachIndexed { i, n -> text("Joueur ${i + 1}").performScrollTo().performTextInput(n) }
     }
+
+    private fun store() = GameStore(File(rule.activity.filesDir, "parties.json")).load()
 
     private fun score(name: String, value: String) = desc("Score de $name").performScrollTo().performTextInput(value)
 
@@ -72,14 +79,15 @@ class AppFlowTest {
         text("Chloé distribue").assertIsDisplayed()
         shot("partie")
 
-        val saved = GameStore(File(rule.activity.filesDir, "parties.json")).load().games.single()
+        rule.waitUntil { store().games.single().players.any { it.name == "Emma" } }
+        val saved = store().games.single()
         assertEquals(
             listOf("Alice" to -3, "Chloé" to -1, "David" to 0, "Emma" to 7),
             saved.ranking.map { it.entry.name to it.total },
         )
 
         // Correction puis suppression de la manche.
-        rule.onNodeWithText("+12").performScrollTo().performClick()
+        bring("+12").performClick()
         desc("Supprimer la manche").performClick()
         text("Supprimer").performClick()
         text("Alice distribue").assertIsDisplayed()
@@ -113,19 +121,19 @@ class AppFlowTest {
         choose("Équipe B", 0)
         text("Points Équipe A").performScrollTo().performTextInput("81")
         text("Litige : 80 points remis en jeu").assertExists()
-        text("Enregistrer").performScrollTo().performClick()
+        text("Enregistrer").performClick()
         text("80 points en litige").assertIsDisplayed()
 
         text("Saisir la manche 2").performClick()
         choose("Équipe A", 0)
         text("Points Équipe B").performScrollTo().performTextInput("62")
-        text("Équipe A +180   Équipe B +60").assertExists()
+        desc("Équipe A +180, Équipe B +60").assertExists()
         shot("belote_contrat")
         choose("Équipe A", 1)
         choose("Équipe B", 2)
-        text("Équipe A +330   Équipe B +20").assertExists()
+        desc("Équipe A +330, Équipe B +20").assertExists()
         shot("belote_capot")
-        text("Enregistrer").performScrollTo().performClick()
+        text("Enregistrer").performClick()
         text("410").assertExists()
     }
 
@@ -135,13 +143,13 @@ class AppFlowTest {
         text("Saisir la manche 1").performClick()
         choose("Équipe A", 0)
         text("Points Équipe A").performScrollTo().performTextInput("40")
-        text("Équipe A +6   Équipe B 0").assertExists()
+        desc("Équipe A +6, Équipe B 0").assertExists()
         choose("Équipe B", 0)
         text("Contrat chuté : le preneur ne dépasse pas 34").assertExists()
-        text("Équipe A +6   Équipe B 0").assertExists()
+        desc("Équipe A +6, Équipe B 0").assertExists()
         shot("manille")
         choose("Équipe B", 1)
-        text("Équipe A 0   Équipe B +34").assertExists()
+        desc("Équipe A 0, Équipe B +34").assertExists()
     }
 
     @Test fun total_10_cartes_restantes_puis_correction() {
@@ -153,13 +161,25 @@ class AppFlowTest {
         text("Cartes restantes de Chloé").performTextInput("2")
         text("Enregistrer").assertIsNotEnabled()
         text("Cartes restantes de David").performTextInput("0")
-        text("Alice -4   Bob +10   Chloé -2   David 0").assertExists()
+        desc("Alice -4, Bob +10, Chloé -2, David 0").assertExists()
         shot("total10")
-        text("Enregistrer").performScrollTo().performClick()
-        text("+10").performScrollTo().performClick()
+        text("Enregistrer").performClick()
+        bring("+10").performClick()
         text("Cartes restantes de Alice").performTextReplacement("5")
-        text("Enregistrer").performScrollTo().performClick()
+        text("Enregistrer").performClick()
         rule.onAllNodesWithText("-5").assertCountEquals(2)
+    }
+
+    @Test @Config(qualifiers = "+night")
+    fun theme_sombre() {
+        shot("nuit_accueil")
+        setup("Skyjo", "Alice", "Bob", "Chloé", "David")
+        text("Commencer").performClick()
+        text("Saisir la manche 1").performClick()
+        score("Alice", "-3"); score("Bob", "24"); score("Chloé", "8")
+        text("Enregistrer").performClick()
+        text("24").assertExists()
+        shot("nuit_partie")
     }
 
     @Test fun tarot_calcul_du_contrat() {
@@ -171,7 +191,7 @@ class AppFlowTest {
         text("Points de la défense").performTextInput("42")
         text("Contrat réussi de 8").assertExists()
         shot("tarot")
-        text("Enregistrer").performScrollTo().performClick()
+        text("Enregistrer").performClick()
         text("198").assertExists()
         rule.activityRule.scenario.recreate()
         text("198").assertExists()

@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -65,8 +66,10 @@ fun PlayersScreen(game: Game, onChange: ((Game) -> Game) -> Unit, onBack: () -> 
             Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(16.dp, 0.dp, 16.dp, 16.dp),
         ) {
             Text("L'ordre de la liste est l'ordre de distribution.", style = MaterialTheme.typography.bodySmall)
-            game.players.forEachIndexed { i, p ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
+            Card(Modifier.fillMaxWidth().padding(top = 12.dp)) { game.players.forEachIndexed { i, p ->
+                if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Avatar(p.name, game.colorIndex(p.id), Modifier.padding(end = 12.dp), faded = !p.active)
                     Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
                         Text(p.name, style = MaterialTheme.typography.titleMedium)
                         val info = listOfNotNull(
@@ -89,8 +92,7 @@ fun PlayersScreen(game: Game, onChange: ((Game) -> Game) -> Unit, onBack: () -> 
                         }
                     } else TextButton({ onChange { it.restorePlayer(p.id) } }) { Text("Faire revenir") }
                 }
-                HorizontalDivider()
-            }
+            } }
             Button({ adding = true }, Modifier.fillMaxWidth().padding(top = 16.dp)) {
                 Icon(Icons.Default.Add, null)
                 Text("Ajouter un joueur")

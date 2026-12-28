@@ -1,67 +1,84 @@
 package fr.scores.cartes.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.Modifier
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.viewmodel.compose.viewModel
 import fr.scores.cartes.ScoresViewModel
 import fr.scores.cartes.model.GameType
 
-private val Light = lightColorScheme(
-    primary = Color(0xFF1B5E43), onPrimary = Color.White,
-    primaryContainer = Color(0xFFCDE9DB), onPrimaryContainer = Color(0xFF06291B),
-    secondaryContainer = Color(0xFFDDE8E1), onSecondaryContainer = Color(0xFF1A2B23),
-    tertiaryContainer = Color(0xFFFBE3A6), onTertiaryContainer = Color(0xFF3B2A00),
-    background = Color(0xFFF7F9F7), surface = Color(0xFFF7F9F7),
-    surfaceContainerHighest = Color(0xFFE6EDE8), surfaceVariant = Color(0xFFE6EDE8),
-)
-private val Dark = darkColorScheme(
-    primary = Color(0xFF8FD3B3), onPrimary = Color(0xFF003824),
-    primaryContainer = Color(0xFF1B5E43), onPrimaryContainer = Color(0xFFCDE9DB),
-    secondaryContainer = Color(0xFF33443B), onSecondaryContainer = Color(0xFFDDE8E1),
-    tertiaryContainer = Color(0xFF5C4500), onTertiaryContainer = Color(0xFFFBE3A6),
-    background = Color(0xFF101512), surface = Color(0xFF101512),
-    surfaceContainerHighest = Color(0xFF232B26), surfaceVariant = Color(0xFF232B26),
-)
+private data class Route(val setup: GameType? = null, val gameId: String? = null) {
+    val depth get() = if (gameId != null) 2 else if (setup != null) 1 else 0
+}
+
+/** Glissement court dans le sens de la navigation, avec fondu. */
+fun slide(forward: Boolean): ContentTransform {
+    val sign = if (forward) 1 else -1
+    return (slideInHorizontally(tween(260)) { sign * it / 6 } + fadeIn(tween(200, 40))) togetherWith
+        (slideOutHorizontally(tween(260)) { -sign * it / 6 } + fadeOut(tween(120)))
+}
 
 @Composable
 fun ScoresApp(vm: ScoresViewModel = viewModel { ScoresViewModel(this[APPLICATION_KEY]!!) }) {
-    MaterialTheme(colorScheme = if (isSystemInDarkTheme()) Dark else Light) {
-        var setupType by rememberSaveable { mutableStateOf<GameType?>(null) }
-        var gameId by rememberSaveable { mutableStateOf<String?>(null) }
-        val home = { setupType = null; gameId = null }
-        val type = setupType
-        val game = gameId?.let(vm::game)
+    var setupType by rememberSaveable { mutableStateOf<GameType?>(null) }
+    var gameId by rememberSaveable { mutableStateOf<String?>(null) }
+    val homeList = rememberLazyListState()
+    val home = { setupType = null; gameId = null }
+    val route = Route(setupType, gameId?.takeIf { vm.game(it) != null })
 
-        BackHandler(enabled = type != null || game != null) { home() }
-        when {
-            game != null -> GameScreen(
-                game = game,
-                onChange = { change -> vm.update(game.id, change) },
-                onBack = home,
-                onRematch = { gameId = vm.rematch(game.id) },
-            )
-            type != null -> SetupScreen(
-                type = type,
-                lastNames = vm.state.lastNames,
-                onBack = home,
-                onStart = { gameId = vm.create(it); setupType = null },
-            )
-            else -> HomeScreen(
-                games = vm.state.games,
-                onNew = { setupType = it },
-                onOpen = { gameId = it },
-                onDelete = vm::delete,
-            )
+    BackHandler(enabled = route.depth > 0) { home() }
+    ScoresTheme {
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+            AnimatedContent(
+                route,
+                transitionSpec = { slide(forward = targetState.depth >= initialState.depth) },
+                label = "écran",
+            ) { shown ->
+                val game = shown.gameId?.let(vm::game)
+                when {
+                    game != null -> ScoresTheme(game.type) {
+                        GameScreen(
+                            game = game,
+                            onChange = { change -> vm.update(game.id, change) },
+                            onBack = home,
+                            onRematch = { gameId = vm.rematch(game.id) },
+                        )
+                    }
+                    shown.setup != null -> ScoresTheme(shown.setup) {
+                        SetupScreen(
+                            type = shown.setup,
+                            lastNames = vm.state.lastNames,
+                            onBack = home,
+                            onStart = { gameId = vm.create(it); setupType = null },
+                        )
+                    }
+                    shown.depth == 0 -> HomeScreen(
+                        games = vm.state.games,
+                        listState = homeList,
+                        onNew = { setupType = it },
+                        onOpen = { gameId = it },
+                        onDelete = vm::delete,
+                    )
+                }
+            }
         }
     }
 }

@@ -1,4 +1,7 @@
 <resources>
+    <color name="window">#F5F6F4</color>
     <color name="ic_background">#1B5E43</color>
-    <style name="Theme.Scores" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.Scores" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/window</item>
+    </style>
 </resources>

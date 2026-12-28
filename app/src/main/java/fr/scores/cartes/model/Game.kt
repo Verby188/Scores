@@ -56,6 +56,9 @@ data class Game(
         get() = if (teams.isNotEmpty()) teams.map { Entry(it.id, it.name, true, 0) }
         else players.map { Entry(it.id, it.name, it.active, it.startScore) }
 
+    /** Rang stable d'un joueur ou d'une équipe, pour lui garder la même couleur. */
+    fun colorIndex(entryId: Int) = if (entryId < 0) -entryId - 1 else entryId
+
     val activeEntries get() = entries.filter { it.active }
 
     fun total(entry: Entry) = entry.startScore + rounds.sumOf { it.scores[entry.id] ?: 0 }
