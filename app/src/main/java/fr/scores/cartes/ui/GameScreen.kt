@@ -1,5 +1,6 @@
 package fr.scores.cartes.ui
 
+import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
@@ -21,12 +22,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -34,22 +37,45 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import fr.scores.cartes.model.Game
 import fr.scores.cartes.model.Ranked
+import kotlinx.coroutines.launch
 
 private const val BOARD = -1
 private const val PLAYERS = -2
 
 @Composable
-fun GameScreen(game: Game, onChange: ((Game) -> Game) -> Unit, onBack: () -> Unit, onRematch: () -> Unit) {
+fun GameScreen(
+    game: Game,
+    roster: List<String>,
+    onForget: (String) -> Unit,
+    onChange: ((Game) -> Game) -> Unit,
+    onBack: () -> Unit,
+    onRematch: () -> Unit,
+) {
     // BOARD, PLAYERS, ou l'indice de la manche en cours de saisie (game.rounds.size = nouvelle manche).
     var page by rememberSaveable(game.id) { mutableIntStateOf(BOARD) }
     val boardList = rememberLazyListState()
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val open = { target: Int -> snackbar.currentSnackbarData?.dismiss(); page = target }
     val close = { page = BOARD }
+
+    /** Applique le changement et propose de l'annuler pendant quelques secondes. */
+    fun changeRounds(done: String, change: (Game) -> Game) {
+        val before = game
+        close()
+        onChange(change)
+        scope.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            val result = snackbar.showSnackbar(done, "Annuler", duration = SnackbarDuration.Long)
+            if (result == SnackbarResult.ActionPerformed) onChange { it.undoTo(before) }
+        }
+    }
 
     BackHandler(enabled = page != BOARD) { close() }
     AnimatedContent(page, transitionSpec = { slide(forward = targetState != BOARD) }, label = "partie") { shown ->
         when (shown) {
-            BOARD -> Board(game, boardList, onChange, onBack, onRematch) { page = it }
-            PLAYERS -> PlayersScreen(game, onChange, close)
+            BOARD -> Board(game, boardList, snackbar, onChange, onBack, onRematch, open)
+            PLAYERS -> PlayersScreen(game, roster, onForget, onChange, close)
             else -> {
                 // Figée à l'ouverture : l'écran ne doit pas changer d'aspect pendant qu'il se referme.
                 val opened = remember { game }
@@ -57,17 +83,18 @@ fun GameScreen(game: Game, onChange: ((Game) -> Game) -> Unit, onBack: () -> Uni
                     game = opened,
                     index = shown,
                     onBack = close,
-                    onSave = { scores, pending ->
+                    onSave = { scores, pending, deal ->
                         // Un double appui pendant la fermeture n'enregistre pas deux manches.
                         if (page == shown) {
-                            close()
-                            onChange {
-                                if (shown >= it.rounds.size) it.addRound(scores, pending)
-                                else it.editRound(shown, scores, pending)
+                            val new = shown >= opened.rounds.size
+                            changeRounds("Manche ${shown + 1} " + if (new) "enregistrée" else "corrigée") {
+                                if (new) it.addRound(scores, pending, deal) else it.editRound(shown, scores, pending, deal)
                             }
                         }
                     },
-                    onDelete = { if (page == shown) { close(); onChange { it.deleteRound(shown) } } },
+                    onDelete = {
+                        if (page == shown) changeRounds("Manche ${shown + 1} supprimée") { it.deleteRound(shown) }
+                    },
                 )
             }
         }
@@ -78,13 +105,20 @@ fun GameScreen(game: Game, onChange: ((Game) -> Game) -> Unit, onBack: () -> Uni
 private fun Board(
     game: Game,
     listState: LazyListState,
+    snackbar: SnackbarHostState,
     onChange: ((Game) -> Game) -> Unit,
     onBack: () -> Unit,
     onRematch: () -> Unit,
     onPage: (Int) -> Unit,
 ) {
     var confirmRematch by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    fun share() {
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, game.shareText())
+        context.startActivity(Intent.createChooser(send, "Partager le résultat"))
+    }
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             AppBar(game.type.label, onBack) {
                 IconButton({ onPage(PLAYERS) }) { Icon(Icons.Default.Person, "Gérer les joueurs") }
@@ -93,6 +127,14 @@ private fun Board(
                     IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, "Menu") }
                     DropdownMenu(menu, { menu = false }) {
                         DropdownMenuItem({ Text("Rejouer avec les mêmes joueurs") }, { menu = false; confirmRematch = true })
+                        if (game.rounds.isNotEmpty()) {
+                            DropdownMenuItem({ Text("Partager le résultat") }, { menu = false; share() })
+                        }
+                        if (game.finished) {
+                            DropdownMenuItem({ Text("Reprendre la partie") }, { menu = false; onChange { it.copy(finished = false) } })
+                        } else if (game.rounds.isNotEmpty() && !game.isOver) {
+                            DropdownMenuItem({ Text("Terminer la partie") }, { menu = false; onChange { it.copy(finished = true) } })
+                        }
                     }
                 }
             }
@@ -103,14 +145,17 @@ private fun Board(
             }
         },
     ) { padding ->
+        // La carte de victoire s'insère en haut de la liste : on y remonte pour la montrer.
+        LaunchedEffect(game.isOver) { if (game.isOver) listState.animateScrollToItem(0) }
         val ranking = remember(game) { game.ranking }
         LazyColumn(
             Modifier.padding(padding),
             state = listState,
-            contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 16.dp),
+            // De la place en bas pour dégager la dernière manche du bandeau « Annuler ».
+            contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 80.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (game.isOver) item("fin") { WinnerCard(game, Modifier.animateItem()) { confirmRematch = true } }
+            if (game.isOver) item("fin") { WinnerCard(game, Modifier.animateItem(), ::share) { confirmRematch = true } }
             item("donne") { DealerCard(game, Modifier.animateItem()) { id -> onChange { it.setDealer(id) } } }
             item("titre") {
                 Column(Modifier.animateItem()) {
@@ -120,6 +165,7 @@ private fun Board(
                 }
             }
             items(ranking, key = { it.entry.id }) { RankRow(game, it, Modifier.animateItem()) }
+            if (game.rounds.size > 1) item("courbe") { Box(Modifier.animateItem().padding(top = 8.dp)) { ScoreChart(game) } }
             if (game.rounds.isNotEmpty()) item("manches") { History(game, Modifier.animateItem(), onPage) }
         }
     }
@@ -137,7 +183,7 @@ private fun Hint(text: String) =
     Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
 
 @Composable
-private fun WinnerCard(game: Game, modifier: Modifier, onRematch: () -> Unit) {
+private fun WinnerCard(game: Game, modifier: Modifier, onShare: () -> Unit, onRematch: () -> Unit) {
     Card(modifier.fillMaxWidth(), colors = CardDefaults.cardColors(MaterialTheme.colorScheme.tertiaryContainer)) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -145,9 +191,10 @@ private fun WinnerCard(game: Game, modifier: Modifier, onRematch: () -> Unit) {
                 Text("Partie terminée", style = MaterialTheme.typography.labelLarge)
                 Text(
                     if (names.size == 1) "Victoire : ${names[0]}" else "Égalité : ${names.joinToString(", ")}",
-                    style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
                 )
             }
+            IconButton(onShare) { Icon(Icons.Default.Share, "Partager le résultat") }
             FilledTonalButton(onRematch) { Text("Rejouer") }
         }
     }

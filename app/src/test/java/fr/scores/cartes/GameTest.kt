@@ -1,6 +1,8 @@
 package fr.scores.cartes
 
+import fr.scores.cartes.data.SavedState
 import fr.scores.cartes.model.*
+import fr.scores.cartes.ui.ticks
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -188,5 +190,111 @@ class GameTest {
         assertEquals(mapOf(0 to -4, 1 to 10, 2 to 0), d.scores)
         assertEquals(d, Total10Deal.from(d.scores))
         assertNull(Total10Deal.from(mapOf(0 to 3, 1 to 10)))
+    }
+
+    private fun coinche(points: Int, bid: Int, m: Int = 1, capot: Int? = null, belote: Int? = null) =
+        ContractDeal(1, 2, Split.of(ContractRules.COINCHE, points), 250, capot, belote, bid = bid, multiplier = m)
+
+    @Test fun `coinche reussie, chutee et coinchee`() {
+        assertEquals(mapOf(1 to 210, 2 to 50), coinche(110, 100).scores)
+        assertEquals(mapOf(1 to 0, 2 to 260), coinche(90, 100).scores)
+        assertEquals(mapOf(1 to 420, 2 to 50), coinche(110, 100, 2).scores)
+        assertEquals(mapOf(1 to 0, 2 to 1040), coinche(90, 100, 4).scores)
+        // Les points exacts décident : 98 marque 100 mais n'atteint pas l'annonce.
+        assertEquals(Outcome.FAILED, coinche(98, 100).outcome)
+    }
+
+    @Test fun `belote-rebelote a la coinche`() {
+        assertEquals(mapOf(1 to 220, 2 to 60), coinche(100, 100, belote = 1).scores)
+        assertEquals(mapOf(1 to 200, 2 to 80), coinche(82, 100, belote = 1).scores)
+        assertEquals(mapOf(1 to 20, 2 to 260), coinche(70, 100, belote = 1).scores)
+    }
+
+    @Test fun `capot a la coinche`() {
+        val bid = ContractDeal.CAPOT_BID
+        assertEquals(mapOf(1 to 500, 2 to 0), coinche(0, bid, capot = 1).scores)
+        assertEquals(mapOf(1 to 350, 2 to 0), coinche(0, 100, capot = 1).scores)
+        assertEquals(mapOf(1 to 0, 2 to 410), coinche(150, bid).scores)
+        assertEquals(mapOf(1 to 0, 2 to 350), coinche(0, 100, capot = 2).scores)
+    }
+
+    @Test fun `skyjo double seulement si positif et pas seul plus petit`() {
+        assertEquals(20, SkyjoDeal(0, mapOf(0 to 10, 1 to 24, 2 to 10)).scores[0])
+        assertEquals(10, SkyjoDeal(0, mapOf(0 to 10, 1 to 24, 2 to 11)).scores[0])
+        assertEquals(-2, SkyjoDeal(0, mapOf(0 to -2, 1 to -5)).scores[0])
+        assertEquals(0, SkyjoDeal(0, mapOf(0 to 0, 1 to -5)).scores[0])
+    }
+
+    @Test fun `uno dans les deux sens`() {
+        val d = UnoDeal(1, mapOf(0 to 10, 2 to 25))
+        assertEquals(mapOf(0 to 0, 1 to 35, 2 to 0), d.scores(true))
+        assertEquals(mapOf(0 to 10, 1 to 0, 2 to 25), d.scores(false))
+    }
+
+    @Test fun `annuler revient a l etat precedent`() {
+        val before = game().copy(finished = true).addRound(mapOf(0 to 5))
+        val after = before.addRound(mapOf(0 to 7))
+        assertEquals(before, after.undoTo(before))
+        assertEquals(before, before.deleteRound(0).undoTo(before))
+        // Le distributeur d'avant est parti entre-temps.
+        assertNotEquals(1, after.removePlayer(1).undoTo(before).dealerId)
+    }
+
+    @Test fun `statistiques par joueur`() {
+        fun over(id: Int, a: Int, b: Int, type: GameType = GameType.UNO) = Game(
+            "$id", type, id.toLong(), listOf(Player(0, "Alice"), Player(1, if (id == 2) "bob" else "Bob")), dealerId = 0, finished = true,
+        ).copy(rounds = listOf(Round(0, mapOf(0 to a, 1 to b))))
+        val games = listOf(over(3, 90, 10), over(1, 50, 20), over(2, 70, 5), over(4, 1, 80), over(5, 9, 2, GameType.SKYJO))
+        val alice = playerStats(games, GameType.UNO).first()
+        assertEquals(PlayerStats("Alice", 4, 3, 3, 90), alice)
+        assertEquals(2, playerStats(games, GameType.SKYJO).first { it.name == "Bob" }.best)
+        val all = playerStats(games)
+        assertEquals(2, all.size)
+        assertEquals(5, all[1].played)
+        assertNull(all[0].best)
+        assertTrue(playerStats(games.map { it.copy(finished = false) }).isEmpty())
+    }
+
+    @Test fun `statistiques en equipes`() {
+        val g = Game(
+            "g", GameType.BELOTE, 0, List(4) { Player(it, "J$it", teamId = -1 - it % 2) },
+            listOf(Team(-1, "A"), Team(-2, "B")), listOf(Round(0, mapOf(-1 to 1010, -2 to 300))), 0,
+        )
+        assertEquals(setOf("J0", "J2"), playerStats(listOf(g)).filter { it.won == 1 }.map { it.name }.toSet())
+        assertEquals("Belote · 1 manche\n1. A (J0, J2) : 1010\n2. B (J1, J3) : 300", g.shareText())
+    }
+
+    @Test fun `une sauvegarde de la version 1_4 se relit`() {
+        val old = """{"games":[{"id":"x","type":"BELOTE","updatedAt":5,"players":[{"id":0,"name":"Zoé","teamId":-1},
+            {"id":1,"name":"Ali","teamId":-2}],"teams":[{"id":-1,"name":"Équipe A"},{"id":-2,"name":"Équipe B"}],
+            "rounds":[{"dealerId":0,"scores":{"-1":0,"-2":80},"pending":80}],"dealerId":1,"capotPoints":250,"rounded":true}],
+            "lastNames":["Zoé","Ali"]}"""
+        val state = SavedState.decode(old.encodeToByteArray())
+        assertEquals(80, state.games.single().pendingBefore(1))
+        assertNull(state.games.single().rounds.single().deal)
+        assertEquals(listOf("Ali", "Zoé"), state.players)
+        assertTrue(state.games.single().isValid)
+    }
+
+    @Test fun `toutes les donnes survivent a la sauvegarde`() {
+        val deals = listOf(
+            ContractInput(-1, 82, false, null, -2, 100, 2), Total10Deal(0, mapOf(1 to 3)), UnoDeal(0, mapOf(1 to 3)),
+            SkyjoDeal(0, mapOf(0 to -1, 1 to 4)), TarotDeal(0, null, Contract.GARDE, 2, 49), null,
+        )
+        val state = SavedState(listOf(deals.fold(game()) { g, d -> g.addRound(mapOf(0 to 1), 0, d) }))
+        assertEquals(state, SavedState.decode(state.encode()))
+    }
+
+    @Test fun `import sans doublon, la version recente gagne`() {
+        val a = game().copy(id = "a", updatedAt = 1)
+        val merged = SavedState(listOf(a)).merge(SavedState(listOf(a.copy(updatedAt = 9), a.copy(id = "b", updatedAt = 3))))
+        assertEquals(listOf("a" to 9L, "b" to 3L), merged.games.map { it.id to it.updatedAt })
+        assertFalse(a.copy(dealerId = 42).isValid)
+    }
+
+    @Test fun `graduations rondes`() {
+        assertEquals(listOf(0, 50, 100, 150), ticks(0, 120))
+        assertEquals(listOf(-5, 0, 5, 10), ticks(-3, 8))
+        assertEquals(2, ticks(0, 0).size)
     }
 }

@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -20,7 +22,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -32,11 +36,16 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -72,6 +81,35 @@ fun ConfirmDialog(title: String, text: String, action: String, onDismiss: () -> 
 
 private val SIGNED = Regex("-?\\d{0,5}")
 
+/** Joueurs habituels à ajouter d'un geste ; « Modifier » permet d'en oublier. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun RosterChips(names: List<String>, onPick: (String) -> Unit, onForget: (String) -> Unit) {
+    var editing by rememberSaveable { mutableStateOf(false) }
+    if (names.isEmpty()) return
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "Joueurs habituels", Modifier.weight(1f),
+                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelLarge,
+            )
+            TextButton({ editing = !editing }) { Text(if (editing) "Terminé" else "Modifier") }
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            names.forEach { name ->
+                AssistChip(
+                    onClick = { if (editing) onForget(name) else onPick(name) },
+                    label = { Text(name) },
+                    modifier = Modifier.semantics {
+                        contentDescription = if (editing) "Oublier $name" else "Choisir $name"
+                    },
+                    trailingIcon = if (editing) ({ Icon(Icons.Default.Close, null, Modifier.size(18.dp)) }) else null,
+                )
+            }
+        }
+    }
+}
+
 /** Vrai si [text] est un entier relatif, éventuellement en cours de frappe. */
 fun isSignedInput(text: String) = SIGNED.matches(text)
 
@@ -82,7 +120,7 @@ fun signed(value: Int) = if (value > 0) "+$value" else value.toString()
 /** Pastille colorée avec l'initiale ; décorative, le nom est toujours affiché à côté. */
 @Composable
 fun Avatar(name: String, index: Int, modifier: Modifier = Modifier, size: Dp = 40.dp, faded: Boolean = false) {
-    val color = if (faded) MaterialTheme.colorScheme.outline else PlayerColors[index % PlayerColors.size]
+    val color = if (faded) MaterialTheme.colorScheme.outline else playerColor(index)
     // « Équipe A » donne A, « Alice » donne A.
     val initial = name.removePrefix("Équipe ").take(1).uppercase()
     Box(

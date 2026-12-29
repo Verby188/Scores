@@ -15,6 +15,7 @@ enum class GameType(
     val hint: String,
 ) {
     BELOTE("Belote", "♠", true, 1000, null, true, 4, "Deux équipes, première à 1000 points"),
+    COINCHE("Coinche", "♦", true, 1000, null, true, 4, "Belote coinchée ou contrée, à 1000 points"),
     MANILLE("Manille", "♣", true, 100, null, true, 4, "Deux équipes, première à 100 points"),
     TAROT("Tarot", "★", true, null, null, false, 4, "Calcul du contrat, 3 à 5 joueurs"),
     CINQ_ROIS("5 Rois", "♛", false, null, 11, false, 4, "11 manches, le plus petit total gagne"),
@@ -25,6 +26,7 @@ enum class GameType(
     val contract: ContractRules?
         get() = when (this) {
             BELOTE -> ContractRules.BELOTE
+            COINCHE -> ContractRules.COINCHE
             MANILLE -> ContractRules.MANILLE
             else -> null
         }
@@ -32,6 +34,7 @@ enum class GameType(
     val capotPoints: Int?
         get() = when (this) {
             BELOTE -> 252
+            COINCHE -> 250
             MANILLE -> 34
             else -> null
         }

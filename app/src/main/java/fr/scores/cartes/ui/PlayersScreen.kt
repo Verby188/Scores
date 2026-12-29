@@ -45,7 +45,13 @@ import fr.scores.cartes.model.Game
 import fr.scores.cartes.model.Player
 
 @Composable
-fun PlayersScreen(game: Game, onChange: ((Game) -> Game) -> Unit, onBack: () -> Unit) {
+fun PlayersScreen(
+    game: Game,
+    roster: List<String>,
+    onForget: (String) -> Unit,
+    onChange: ((Game) -> Game) -> Unit,
+    onBack: () -> Unit,
+) {
     var adding by rememberSaveable { mutableStateOf(false) }
     var renaming by rememberSaveable { mutableStateOf<Int?>(null) }
     var removing by remember { mutableStateOf<Player?>(null) }
@@ -54,7 +60,7 @@ fun PlayersScreen(game: Game, onChange: ((Game) -> Game) -> Unit, onBack: () -> 
         val close = { adding = false; renaming = null }
         val player = game.players.find { it.id == renaming }
         BackHandler { close() }
-        PlayerForm(game, player, close) { name, start, team ->
+        PlayerForm(game, player, roster, onForget, close) { name, start, team ->
             close()
             onChange { if (player != null) it.renamePlayer(player.id, name) else it.addPlayer(name, start, team) }
         }
@@ -115,7 +121,14 @@ private fun isFreeName(game: Game, name: String, except: Int? = null) = name.isN
 
 /** Ajout d'un joueur, ou changement de nom si [player] est fourni. */
 @Composable
-private fun PlayerForm(game: Game, player: Player?, onBack: () -> Unit, onSave: (String, Int, Int?) -> Unit) {
+private fun PlayerForm(
+    game: Game,
+    player: Player?,
+    roster: List<String>,
+    onForget: (String) -> Unit,
+    onBack: () -> Unit,
+    onSave: (String, Int, Int?) -> Unit,
+) {
     var name by rememberSaveable { mutableStateOf(player?.name.orEmpty()) }
     var start by rememberSaveable { mutableStateOf("") }
     // Par défaut, l'équipe la moins nombreuse.
@@ -139,6 +152,7 @@ private fun PlayerForm(game: Game, player: Player?, onBack: () -> Unit, onSave: 
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
             )
+            if (player == null) RosterChips(roster.filter { isFreeName(game, it) && it != name }, { name = it }, onForget)
             if (player == null && game.teams.isNotEmpty()) {
                 Choices("Équipe", game.teams, game.teams.find { it.id == team }, { it.name }) { team = it.id }
             } else if (player == null) Row(

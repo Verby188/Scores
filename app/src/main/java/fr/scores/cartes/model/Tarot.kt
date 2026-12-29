@@ -1,5 +1,7 @@
 package fr.scores.cartes.model
 
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 import kotlin.math.abs
 
 enum class Contract(val label: String, val multiplier: Int) {
@@ -17,6 +19,8 @@ enum class Slam(val label: String, val points: Int) {
     DEFENSE("Par la défense", -200)
 }
 
+@Serializable
+@SerialName("tarot")
 data class TarotDeal(
     val takerId: Int,
     /** Joueur appelé, à 5 joueurs ; null si le preneur joue seul. */
@@ -27,7 +31,7 @@ data class TarotDeal(
     val petitAuBout: Side = Side.NONE,
     val handful: Handful = Handful.NONE,
     val slam: Slam = Slam.NONE,
-) {
+) : Deal {
     val margin get() = points - NEEDED[oudlers]
     val made get() = margin >= 0
 
