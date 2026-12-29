@@ -1,9 +1,15 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.serialization")
 }
+
+// La clé de signature n'est jamais dans le dépôt : voir « Signature » dans le README.
+val keystoreFile = rootProject.file("keystore.properties")
+val keystore = Properties().apply { if (keystoreFile.exists()) keystoreFile.inputStream().use(::load) }
 
 android {
     namespace = "fr.scores.cartes"
@@ -13,13 +19,21 @@ android {
         applicationId = "fr.scores.cartes"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "1.4"
+        versionCode = 6
+        versionName = "2.0"
+    }
+    signingConfigs {
+        if (keystoreFile.exists()) create("scores") {
+            storeFile = rootProject.file(keystore.getProperty("storeFile"))
+            storePassword = keystore.getProperty("storePassword")
+            keyAlias = keystore.getProperty("keyAlias")
+            keyPassword = keystore.getProperty("storePassword")
+        }
     }
     buildTypes {
         release {
-            // Non débogable, donc bien plus fluide. Clé de débogage : installable à la main, pas publiable sur le Play Store.
-            signingConfig = signingConfigs.getByName("debug")
+            // Sans la clé, on signe avec celle de débogage : installable, mais pas par-dessus la version officielle.
+            signingConfig = signingConfigs.findByName("scores") ?: signingConfigs.getByName("debug")
         }
     }
     compileOptions {
@@ -30,7 +44,7 @@ android {
     buildFeatures { compose = true }
     testOptions {
         unitTests.isIncludeAndroidResources = true
-        unitTests.all { it.maxParallelForks = 2 }
+        unitTests.all { it.maxParallelForks = 3 }
     }
 }
 

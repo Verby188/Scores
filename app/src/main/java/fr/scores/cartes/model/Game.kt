@@ -23,6 +23,8 @@ data class Round(
     val scores: Map<Int, Int>,
     /** Points en litige, remis en jeu à la manche suivante. */
     val pending: Int = 0,
+    /** Null pour une saisie libre. */
+    val deal: Deal? = null,
 )
 
 /** Ligne de score : un joueur ou une équipe. */
@@ -46,6 +48,8 @@ data class Game(
     val capotPoints: Int? = type.capotPoints,
     /** Belote marquée à la dizaine, sur 160 ; faux pour les parties créées avant cette option. */
     val rounded: Boolean = false,
+    /** Terminée à la main, utile pour un jeu sans limite. */
+    val finished: Boolean = false,
 ) {
     val contract get() = if (rounded && type == GameType.BELOTE) ContractRules.BELOTE_ARRONDIE else type.contract
     val activePlayers get() = players.filter { it.active }
@@ -74,7 +78,7 @@ data class Game(
 
     val isOver: Boolean
         get() = rounds.isNotEmpty() &&
-            ((maxRounds != null && rounds.size >= maxRounds) ||
+            (finished || (maxRounds != null && rounds.size >= maxRounds) ||
                 (target != null && activeEntries.any { total(it) >= target }))
 
     val winners get() = ranking.filter { it.rank == 1 }.map { it.entry }
@@ -88,11 +92,11 @@ data class Game(
     /** Points en litige avant la manche [index]. */
     fun pendingBefore(index: Int) = rounds.getOrNull(index - 1)?.pending ?: 0
 
-    fun addRound(scores: Map<Int, Int>, pending: Int = 0) =
-        copy(rounds = rounds + Round(dealerId, scores, pending), dealerId = activeAfter(dealerId))
+    fun addRound(scores: Map<Int, Int>, pending: Int = 0, deal: Deal? = null) =
+        copy(finished = false, rounds = rounds + Round(dealerId, scores, pending, deal), dealerId = activeAfter(dealerId))
 
-    fun editRound(index: Int, scores: Map<Int, Int>, pending: Int = rounds[index].pending) =
-        copy(rounds = rounds.mapIndexed { i, r -> if (i == index) r.copy(scores = scores, pending = pending) else r })
+    fun editRound(index: Int, scores: Map<Int, Int>, pending: Int = rounds[index].pending, deal: Deal? = null) =
+        copy(rounds = rounds.mapIndexed { i, r -> if (i == index) r.copy(scores = scores, pending = pending, deal = deal) else r })
 
     /** Supprimer la dernière manche rend la donne à celui qui l'avait distribuée. */
     fun deleteRound(index: Int): Game {
@@ -103,6 +107,34 @@ data class Game(
             dealerId = if (givesBack) removed.dealerId else dealerId,
         )
     }
+
+    /** Annule la dernière saisie, correction ou suppression de manche faite depuis [before]. */
+    fun undoTo(before: Game) = copy(
+        rounds = before.rounds,
+        dealerId = if (activePlayers.any { it.id == before.dealerId }) before.dealerId else dealerId,
+        finished = before.finished,
+    )
+
+    /** Totaux successifs de [entry], départ compris. */
+    fun history(entry: Entry): List<Int> = rounds.runningFold(entry.startScore) { sum, r -> sum + (r.scores[entry.id] ?: 0) }
+
+    fun shareText(): String {
+        val title = "${type.label} · ${rounds.size} manche" + if (rounds.size > 1) "s" else ""
+        val lines = ranking.map { r ->
+            val members = activePlayers.filter { teams.isNotEmpty() && it.teamId == r.entry.id }.joinToString(", ") { it.name }
+            "${r.rank}. ${r.entry.name}" + (if (members.isEmpty()) "" else " ($members)") + " : ${r.total}"
+        }
+        return (listOf(title) + lines).joinToString("\n")
+    }
+
+    /** Faux si un fichier importé décrit une partie que l'application ne pourrait pas afficher. */
+    val isValid: Boolean
+        get() {
+            val ids = players.map { it.id }
+            return ids.distinct().size == ids.size && ids.none { it < 0 } && (target == null || target > 0) && activePlayers.size >= 2 &&
+                activePlayers.any { it.id == dealerId } &&
+                (teams.isEmpty() || (teams.size == 2 && teams.all { it.id < 0 }))
+        }
 
     fun setDealer(id: Int) = if (activePlayers.any { it.id == id }) copy(dealerId = id) else this
 
@@ -137,5 +169,6 @@ data class Game(
         updatedAt = now,
         players = activePlayers.map { it.copy(startScore = 0) },
         rounds = emptyList(),
+        finished = false,
     )
 }

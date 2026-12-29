@@ -20,6 +20,7 @@ private val Felt = Color(0xFF1B5E43)
 val GameType.accent: Color
     get() = when (this) {
         GameType.BELOTE -> Felt
+        GameType.COINCHE -> Color(0xFF4F6217)
         GameType.MANILLE -> Color(0xFF33518A)
         GameType.TAROT -> Color(0xFF6B3F87)
         GameType.CINQ_ROIS -> Color(0xFF875500)
@@ -28,14 +29,17 @@ val GameType.accent: Color
         GameType.SKYJO -> Color(0xFF1C6390)
     }
 
-/** Couleurs des pastilles de joueurs, attribuées dans l'ordre d'arrivée. */
-val PlayerColors = listOf(
-    Color(0xFF2F6DB5), Color(0xFFB5472F), Color(0xFF3B7D46), Color(0xFF8A4FA3),
-    Color(0xFF8F6400), Color(0xFF00757A), Color(0xFFB03A6B), Color(0xFF5B6470),
+/** Couleurs des joueurs, dans cet ordre : distinctes même pour un daltonien, sur fond clair et sombre. */
+private val PlayerColors = listOf(
+    Color(0xFF2F75D6), Color(0xFFD1561F), Color(0xFF008F75), Color(0xFFB07800),
+    Color(0xFFD13B84), Color(0xFF1F8A35), Color(0xFF7A55E0), Color(0xFFD94040),
 )
 
+/** Au-delà de huit joueurs, gris plutôt qu'une couleur déjà prise. */
+fun playerColor(index: Int) = PlayerColors.getOrElse(index) { Color(0xFF7A827A) }
+
 private fun lightScheme(accent: Color) = lightColorScheme(
-    primary = accent, onPrimary = Color.White,
+    primary = accent, onPrimary = Color.White, inversePrimary = lerp(accent, Color.White, .6f),
     primaryContainer = lerp(accent, Color.White, .84f), onPrimaryContainer = lerp(accent, Color.Black, .55f),
     secondaryContainer = lerp(accent, Color.White, .78f), onSecondaryContainer = lerp(accent, Color.Black, .55f),
     tertiaryContainer = Color(0xFFFBE3A6), onTertiaryContainer = Color(0xFF3B2A00),
@@ -46,7 +50,7 @@ private fun lightScheme(accent: Color) = lightColorScheme(
 )
 
 private fun darkScheme(accent: Color) = darkColorScheme(
-    primary = lerp(accent, Color.White, .6f), onPrimary = lerp(accent, Color.Black, .65f),
+    primary = lerp(accent, Color.White, .6f), onPrimary = lerp(accent, Color.Black, .65f), inversePrimary = accent,
     primaryContainer = lerp(accent, Color.Black, .25f), onPrimaryContainer = lerp(accent, Color.White, .85f),
     secondaryContainer = lerp(accent, Color.Black, .35f), onSecondaryContainer = lerp(accent, Color.White, .85f),
     tertiaryContainer = Color(0xFF5C4500), onTertiaryContainer = Color(0xFFFBE3A6),

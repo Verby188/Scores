@@ -1,5 +1,8 @@
 package fr.scores.cartes.ui
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -8,6 +11,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -30,9 +34,45 @@ fun HomeScreen(
     onNew: (GameType) -> Unit,
     onOpen: (String) -> Unit,
     onDelete: (String) -> Unit,
+    onStats: () -> Unit,
+    onExport: (Uri) -> Unit,
+    onImport: (Uri) -> Unit,
+    message: String?,
+    onMessageShown: () -> Unit,
 ) {
+    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) {
+        if (it != null) onExport(it)
+    }
+    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { if (it != null) onImport(it) }
+    val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(message) {
+        if (message != null) {
+            snackbar.showSnackbar(message)
+            onMessageShown()
+        }
+    }
     var deleting by remember { mutableStateOf<Game?>(null) }
-    Scaffold(topBar = { AppBar("Scores de cartes") }) { padding ->
+    Scaffold(
+        topBar = {
+            AppBar("Scores de cartes") {
+                TextButton(onStats) { Text("Statistiques") }
+                var menu by remember { mutableStateOf(false) }
+                Box {
+                    IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, "Menu") }
+                    DropdownMenu(menu, { menu = false }) {
+                        DropdownMenuItem(
+                            { Text("Exporter mes parties") },
+                            { menu = false; exporter.launch("scores-de-cartes.json") },
+                            enabled = games.isNotEmpty(),
+                        )
+                        // Certains gestionnaires de fichiers ne reconnaissent pas le type JSON.
+                        DropdownMenuItem({ Text("Importer des parties") }, { menu = false; importer.launch(arrayOf("*/*")) })
+                    }
+                }
+            }
+        },
+        snackbarHost = { SnackbarHost(snackbar) },
+    ) { padding ->
         LazyColumn(
             Modifier.padding(padding),
             state = listState,
@@ -56,7 +96,7 @@ fun HomeScreen(
     deleting?.let { game ->
         ConfirmDialog(
             "Supprimer cette partie ?",
-            "${game.type.label} : tous les scores seront perdus.",
+            "${game.type.label} : elle disparaîtra aussi des statistiques.",
             "Supprimer",
             { deleting = null },
         ) { onDelete(game.id) }

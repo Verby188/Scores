@@ -1,55 +1,11 @@
 package fr.scores.cartes
 
-import android.graphics.Bitmap
-import android.graphics.Canvas
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import fr.scores.cartes.data.GameStore
 import org.junit.Assert.*
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
-import java.io.File
 
-/** Parcours complets dans la vraie activité ; les captures vont dans app/build/captures. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], qualifiers = "fr-w400dp-h800dp-xhdpi")
-class AppFlowTest {
-    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
-
-    private fun shot(name: String) {
-        val file = File("build/captures/$name.png").apply { parentFile!!.mkdirs() }
-        rule.waitForIdle()
-        rule.runOnUiThread {
-            val view = rule.activity.window.decorView
-            val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
-            view.draw(Canvas(bitmap))
-            file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        }
-    }
-
-    private fun text(t: String) = rule.onNodeWithText(t)
-    private fun desc(d: String) = rule.onNodeWithContentDescription(d)
-
-    /** Fait défiler la liste de l'écran jusqu'à ce texte. */
-    private fun bring(t: String): SemanticsNodeInteraction {
-        rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(t))
-        return text(t)
-    }
-
-    private fun setup(type: String, vararg names: String) {
-        bring(type).performClick()
-        names.forEachIndexed { i, n -> text("Joueur ${i + 1}").performScrollTo().performTextInput(n) }
-    }
-
-    private fun store() = GameStore(File(rule.activity.filesDir, "parties.json")).load()
-
-    private fun score(name: String, value: String) = desc("Score de $name").performScrollTo().performTextInput(value)
-
+class AppFlowTest : FlowTest() {
     @Test fun skyjo_scores_negatifs_et_joueurs_en_cours_de_partie() {
         shot("accueil")
         setup("Skyjo", "Alice", "Bob", "Chloé", "David")
@@ -62,6 +18,8 @@ class AppFlowTest {
         desc("Changer le signe pour Alice").performClick()
         score("Bob", "12")
         score("Chloé", "-1")
+        text("Enregistrer").assertIsNotEnabled()
+        choose("Alice", 0)
         shot("saisie")
         text("Enregistrer").performClick()
         text("Bob distribue").assertIsDisplayed()
@@ -110,9 +68,6 @@ class AppFlowTest {
         text("Saisir la manche 1").assertIsDisplayed()
     }
 
-    /** Choisit la [n]e option portant ce nom : preneur, capot, puis belote-rebelote. */
-    private fun choose(name: String, n: Int) = rule.onAllNodesWithText(name)[n].performScrollTo().performClick()
-
     @Test fun belote_preneur_litige_puis_capot() {
         setup("Belote", "Alice", "Bob", "Chloé", "David")
         text("Commencer").performClick()
@@ -134,7 +89,7 @@ class AppFlowTest {
         desc("Équipe A +330, Équipe B +20").assertExists()
         shot("belote_capot")
         text("Enregistrer").performClick()
-        text("410").assertExists()
+        rule.onAllNodesWithText("410").onFirst().assertExists()
     }
 
     @Test fun manille_ecart_avec_34() {
@@ -164,6 +119,8 @@ class AppFlowTest {
         desc("Alice -4, Bob +10, Chloé -2, David 0").assertExists()
         shot("total10")
         text("Enregistrer").performClick()
+        rule.mainClock.advanceTimeBy(11_000) // Le bandeau « Annuler » disparaît.
+        text("Annuler").assertDoesNotExist()
         bring("+10").performClick()
         text("Cartes restantes de Alice").performTextReplacement("5")
         text("Enregistrer").performClick()
@@ -177,6 +134,7 @@ class AppFlowTest {
         text("Commencer").performClick()
         text("Saisir la manche 1").performClick()
         score("Alice", "-3"); score("Bob", "24"); score("Chloé", "8")
+        choose("Alice", 0)
         text("Enregistrer").performClick()
         text("24").assertExists()
         shot("nuit_partie")

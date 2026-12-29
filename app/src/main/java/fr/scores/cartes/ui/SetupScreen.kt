@@ -22,7 +22,14 @@ import java.util.UUID
 val DEFAULT_TEAMS = listOf(Team(-1, "Équipe A"), Team(-2, "Équipe B"))
 
 @Composable
-fun SetupScreen(type: GameType, lastNames: List<String>, onBack: () -> Unit, onStart: (Game) -> Unit) {
+fun SetupScreen(
+    type: GameType,
+    lastNames: List<String>,
+    roster: List<String>,
+    onForget: (String) -> Unit,
+    onBack: () -> Unit,
+    onStart: (Game) -> Unit,
+) {
     var names by rememberSaveable { mutableStateOf(lastNames.ifEmpty { List(type.defaultPlayers) { "" } }) }
     var secondTeam by rememberSaveable { mutableStateOf(names.indices.map { it % 2 == 1 }) }
     var dealer by rememberSaveable { mutableIntStateOf(0) }
@@ -106,6 +113,18 @@ fun SetupScreen(type: GameType, lastNames: List<String>, onBack: () -> Unit, onS
                 Icon(Icons.Default.Add, null)
                 Text("Ajouter un joueur")
             }
+            RosterChips(
+                roster.filter { known -> clean.none { it.equals(known, ignoreCase = true) } },
+                onPick = { name ->
+                    // Le premier emplacement libre, sinon une place de plus.
+                    val free = names.indexOfFirst { it.isBlank() }
+                    if (free >= 0) names = names.toMutableList().also { it[free] = name } else {
+                        secondTeam = secondTeam + (names.size % 2 == 1)
+                        names = names + name
+                    }
+                },
+                onForget = onForget,
+            )
 
             }
             Section("Règles") {
