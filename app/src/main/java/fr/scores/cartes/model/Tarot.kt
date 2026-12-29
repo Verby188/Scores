@@ -13,7 +13,8 @@ enum class Handful(val label: String, val points: Int) {
 }
 
 enum class Slam(val label: String, val points: Int) {
-    NONE("Aucun", 0), ANNOUNCED("Annoncé réussi", 400), UNANNOUNCED("Non annoncé", 200), FAILED("Annoncé chuté", -200)
+    NONE("Aucun", 0), ANNOUNCED("Annoncé réussi", 400), UNANNOUNCED("Non annoncé", 200), FAILED("Annoncé chuté", -200),
+    DEFENSE("Par la défense", -200)
 }
 
 data class TarotDeal(

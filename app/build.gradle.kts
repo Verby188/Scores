@@ -13,8 +13,14 @@ android {
         applicationId = "fr.scores.cartes"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 5
+        versionName = "1.4"
+    }
+    buildTypes {
+        release {
+            // Non débogable, donc bien plus fluide. Clé de débogage : installable à la main, pas publiable sur le Play Store.
+            signingConfig = signingConfigs.getByName("debug")
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

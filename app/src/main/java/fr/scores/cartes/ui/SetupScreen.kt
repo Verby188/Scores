@@ -1,46 +1,22 @@
 package fr.scores.cartes.ui
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import fr.scores.cartes.model.Game
-import fr.scores.cartes.model.GameType
-import fr.scores.cartes.model.Player
-import fr.scores.cartes.model.Team
+import fr.scores.cartes.model.*
 import java.util.UUID
 
 val DEFAULT_TEAMS = listOf(Team(-1, "Équipe A"), Team(-2, "Équipe B"))
@@ -54,6 +30,10 @@ fun SetupScreen(type: GameType, lastNames: List<String>, onBack: () -> Unit, onS
     var highWins by rememberSaveable { mutableStateOf(type.highWins) }
     var target by rememberSaveable { mutableStateOf(type.target?.toString().orEmpty()) }
     var maxRounds by rememberSaveable { mutableStateOf(type.maxRounds?.toString().orEmpty()) }
+
+    var rounded by rememberSaveable { mutableStateOf(type == GameType.BELOTE) }
+    fun defaultCapot() = (if (rounded) 250 else type.capotPoints)?.toString().orEmpty()
+    var capot by rememberSaveable { mutableStateOf(defaultCapot()) }
 
     val clean = names.map { it.trim() }
     val error = when {
@@ -76,23 +56,14 @@ fun SetupScreen(type: GameType, lastNames: List<String>, onBack: () -> Unit, onS
             highWins = highWins,
             target = target.toIntOrNull()?.takeIf { it > 0 },
             maxRounds = maxRounds.toIntOrNull()?.takeIf { it > 0 },
+            capotPoints = (capot.toIntOrNull() ?: defaultCapot().toIntOrNull()),
+            rounded = rounded,
         ),
     )
 
-    Scaffold(
-        topBar = { AppBar("Nouvelle partie : ${type.label}", onBack) },
-        bottomBar = {
-            Column(Modifier.navigationBarsPadding().imePadding().padding(16.dp, 8.dp)) {
-                if (error != null) Text(error, style = MaterialTheme.typography.bodySmall)
-                Button(::start, Modifier.fillMaxWidth(), enabled = error == null) { Text("Commencer") }
-            }
-        },
-    ) { padding ->
-        Column(
-            Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            SectionTitle("Joueurs")
+    Scaffold(topBar = { AppBar("Nouvelle partie · ${type.label}", onBack) }) { padding ->
+        FormPage(padding, "Commencer", error == null, ::start, error) {
+            Section("Joueurs") {
             Text(
                 "Dans l'ordre autour de la table. Cochez celui qui distribue en premier.",
                 style = MaterialTheme.typography.bodySmall,
@@ -104,13 +75,16 @@ fun SetupScreen(type: GameType, lastNames: List<String>, onBack: () -> Unit, onS
                         onClick = { dealer = i },
                         modifier = Modifier.semantics { contentDescription = "Joueur ${i + 1} distribue en premier" },
                     )
+                    Avatar(name.trim(), i, size = 36.dp)
+                    Spacer(Modifier.width(8.dp))
                     OutlinedTextField(
                         value = name,
                         onValueChange = { v -> names = names.toMutableList().also { it[i] = v.take(20) } },
                         modifier = Modifier.weight(1f),
                         label = { Text("Joueur ${i + 1}") },
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = if (i == names.lastIndex) ImeAction.Done else ImeAction.Next),
+                        shape = MaterialTheme.shapes.small,
                     )
                     if (useTeams) TextButton({
                         secondTeam = secondTeam.toMutableList().also { it[i] = !it[i] }
@@ -133,7 +107,8 @@ fun SetupScreen(type: GameType, lastNames: List<String>, onBack: () -> Unit, onS
                 Text("Ajouter un joueur")
             }
 
-            SectionTitle("Règles")
+            }
+            Section("Règles") {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Jouer en équipes", Modifier.weight(1f))
                 Switch(
@@ -151,9 +126,17 @@ fun SetupScreen(type: GameType, lastNames: List<String>, onBack: () -> Unit, onS
             }
             Text(
                 "Laissez vide pour jouer sans limite.",
-                Modifier.padding(bottom = 16.dp),
                 style = MaterialTheme.typography.bodySmall,
             )
+            if (type == GameType.BELOTE) Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Arrondir aux dizaines (sur 160)", Modifier.weight(1f))
+                Switch(
+                    rounded, { rounded = it; capot = defaultCapot() },
+                    Modifier.semantics { contentDescription = "Arrondir aux dizaines" },
+                )
+            }
+            if (type.capotPoints != null) LimitField("Points du capot", capot, Modifier.fillMaxWidth()) { capot = it }
+            }
         }
     }
 }

@@ -1,79 +1,93 @@
 package fr.scores.cartes.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import fr.scores.cartes.model.Game
+import fr.scores.cartes.model.Ranked
+
+private const val BOARD = -1
+private const val PLAYERS = -2
 
 @Composable
 fun GameScreen(game: Game, onChange: ((Game) -> Game) -> Unit, onBack: () -> Unit, onRematch: () -> Unit) {
-    // Manche en cours de saisie : null = aucune, game.rounds.size = nouvelle manche.
-    var editing by rememberSaveable(game.id) { mutableStateOf<Int?>(null) }
-    var showPlayers by rememberSaveable(game.id) { mutableStateOf(false) }
+    // BOARD, PLAYERS, ou l'indice de la manche en cours de saisie (game.rounds.size = nouvelle manche).
+    var page by rememberSaveable(game.id) { mutableIntStateOf(BOARD) }
+    val boardList = rememberLazyListState()
+    val close = { page = BOARD }
+
+    BackHandler(enabled = page != BOARD) { close() }
+    AnimatedContent(page, transitionSpec = { slide(forward = targetState != BOARD) }, label = "partie") { shown ->
+        when (shown) {
+            BOARD -> Board(game, boardList, onChange, onBack, onRematch) { page = it }
+            PLAYERS -> PlayersScreen(game, onChange, close)
+            else -> {
+                // Figée à l'ouverture : l'écran ne doit pas changer d'aspect pendant qu'il se referme.
+                val opened = remember { game }
+                RoundScreen(
+                    game = opened,
+                    index = shown,
+                    onBack = close,
+                    onSave = { scores, pending ->
+                        // Un double appui pendant la fermeture n'enregistre pas deux manches.
+                        if (page == shown) {
+                            close()
+                            onChange {
+                                if (shown >= it.rounds.size) it.addRound(scores, pending)
+                                else it.editRound(shown, scores, pending)
+                            }
+                        }
+                    },
+                    onDelete = { if (page == shown) { close(); onChange { it.deleteRound(shown) } } },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun Board(
+    game: Game,
+    listState: LazyListState,
+    onChange: ((Game) -> Game) -> Unit,
+    onBack: () -> Unit,
+    onRematch: () -> Unit,
+    onPage: (Int) -> Unit,
+) {
     var confirmRematch by remember { mutableStateOf(false) }
-
-    val round = editing
-    if (round != null) {
-        BackHandler { editing = null }
-        RoundScreen(
-            game = game,
-            index = round,
-            onBack = { editing = null },
-            onSave = { scores ->
-                editing = null
-                onChange { if (round >= it.rounds.size) it.addRound(scores) else it.editRound(round, scores) }
-            },
-            onDelete = { editing = null; onChange { it.deleteRound(round) } },
-        )
-        return
-    }
-    if (showPlayers) {
-        BackHandler { showPlayers = false }
-        PlayersScreen(game, onChange) { showPlayers = false }
-        return
-    }
-
     Scaffold(
         topBar = {
             AppBar(game.type.label, onBack) {
-                IconButton({ showPlayers = true }) { Icon(Icons.Default.Person, "Gérer les joueurs") }
+                IconButton({ onPage(PLAYERS) }) { Icon(Icons.Default.Person, "Gérer les joueurs") }
                 var menu by remember { mutableStateOf(false) }
                 Box {
                     IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, "Menu") }
@@ -84,20 +98,29 @@ fun GameScreen(game: Game, onChange: ((Game) -> Game) -> Unit, onBack: () -> Uni
             }
         },
         bottomBar = {
-            Button(
-                { editing = game.rounds.size },
-                Modifier.navigationBarsPadding().fillMaxWidth().padding(16.dp, 8.dp),
-            ) { Text("Saisir la manche ${game.rounds.size + 1}") }
+            BigButton("Saisir la manche ${game.rounds.size + 1}", Modifier.navigationBarsPadding().padding(16.dp, 8.dp)) {
+                onPage(game.rounds.size)
+            }
         },
     ) { padding ->
-        Column(
-            Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(16.dp, 0.dp, 16.dp, 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+        val ranking = remember(game) { game.ranking }
+        LazyColumn(
+            Modifier.padding(padding),
+            state = listState,
+            contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (game.isOver) WinnerCard(game) { confirmRematch = true }
-            DealerCard(game) { id -> onChange { it.setDealer(id) } }
-            Ranking(game)
-            if (game.rounds.isNotEmpty()) History(game) { editing = it }
+            if (game.isOver) item("fin") { WinnerCard(game, Modifier.animateItem()) { confirmRematch = true } }
+            item("donne") { DealerCard(game, Modifier.animateItem()) { id -> onChange { it.setDealer(id) } } }
+            item("titre") {
+                Column(Modifier.animateItem()) {
+                    val limit = game.target?.let { " · fin à $it" }.orEmpty()
+                    SectionTitle("Classement")
+                    Hint((if (game.highWins) "le plus haut gagne" else "le plus bas gagne") + limit)
+                }
+            }
+            items(ranking, key = { it.entry.id }) { RankRow(game, it, Modifier.animateItem()) }
+            if (game.rounds.isNotEmpty()) item("manches") { History(game, Modifier.animateItem(), onPage) }
         }
     }
     if (confirmRematch) ConfirmDialog(
@@ -110,40 +133,147 @@ fun GameScreen(game: Game, onChange: ((Game) -> Game) -> Unit, onBack: () -> Uni
 }
 
 @Composable
-private fun WinnerCard(game: Game, onRematch: () -> Unit) {
-    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(MaterialTheme.colorScheme.tertiaryContainer)) {
-        Column(Modifier.padding(16.dp, 12.dp)) {
-            val names = game.winners.map { it.name }
-            Text("Partie terminée", style = MaterialTheme.typography.labelLarge)
-            Text(
-                if (names.size == 1) "Victoire : ${names[0]}" else "Égalité : ${names.joinToString(", ")}",
-                style = MaterialTheme.typography.headlineSmall,
-            )
-            TextButton(onRematch) { Text("Rejouer") }
+private fun Hint(text: String) =
+    Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+
+@Composable
+private fun WinnerCard(game: Game, modifier: Modifier, onRematch: () -> Unit) {
+    Card(modifier.fillMaxWidth(), colors = CardDefaults.cardColors(MaterialTheme.colorScheme.tertiaryContainer)) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                val names = game.winners.map { it.name }
+                Text("Partie terminée", style = MaterialTheme.typography.labelLarge)
+                Text(
+                    if (names.size == 1) "Victoire : ${names[0]}" else "Égalité : ${names.joinToString(", ")}",
+                    style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
+                )
+            }
+            FilledTonalButton(onRematch) { Text("Rejouer") }
         }
     }
 }
 
 @Composable
-private fun DealerCard(game: Game, onPick: (Int) -> Unit) {
+private fun DealerCard(game: Game, modifier: Modifier, onPick: (Int) -> Unit) {
     var menu by remember { mutableStateOf(false) }
-    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(MaterialTheme.colorScheme.primaryContainer)) {
-        Row(Modifier.padding(16.dp, 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                val number = game.rounds.size + 1
-                val info = listOfNotNull(
-                    "Manche $number" + (game.maxRounds?.takeIf { number <= it }?.let { " sur $it" } ?: ""),
-                    game.type.roundInfo(number),
-                )
-                Text(info.joinToString(" · "), style = MaterialTheme.typography.labelLarge)
-                Text("${game.dealer.name} distribue", style = MaterialTheme.typography.headlineSmall)
-                Text("Ensuite : ${game.nextDealer.name}", style = MaterialTheme.typography.bodyMedium)
+    Card(modifier.fillMaxWidth(), colors = CardDefaults.cardColors(game.type.accent, Color.White)) {
+        Column(Modifier.padding(20.dp, 16.dp)) {
+            val number = game.rounds.size + 1
+            val info = listOfNotNull(
+                "Manche $number" + (game.maxRounds?.takeIf { number <= it }?.let { " sur $it" } ?: ""),
+                game.type.roundInfo(number),
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(info.joinToString(" · "), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                Box {
+                    TextButton({ menu = true }, colors = ButtonDefaults.textButtonColors(contentColor = LocalContentColor.current)) {
+                        Text("Changer")
+                    }
+                    DropdownMenu(menu, { menu = false }) {
+                        game.activePlayers.forEach { p ->
+                            DropdownMenuItem(
+                                { Text(p.name) }, { menu = false; onPick(p.id) },
+                                leadingIcon = { Avatar(p.name, game.colorIndex(p.id), size = 28.dp) },
+                            )
+                        }
+                    }
+                }
             }
-            Box {
-                TextButton({ menu = true }) { Text("Changer") }
-                DropdownMenu(menu, { menu = false }) {
-                    game.activePlayers.forEach { p ->
-                        DropdownMenuItem({ Text(p.name) }, { menu = false; onPick(p.id) })
+            AnimatedContent(
+                game.dealer.name,
+                transitionSpec = {
+                    (slideInVertically(tween(300)) { it / 2 } + fadeIn(tween(300))) togetherWith
+                        (slideOutVertically(tween(200)) { -it / 2 } + fadeOut(tween(150)))
+                },
+                label = "distributeur",
+            ) { name ->
+                Text(
+                    "$name distribue", Modifier.fillMaxWidth(), style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text("Ensuite : ${game.nextDealer.name}", style = MaterialTheme.typography.bodyMedium)
+            val pending = game.pendingBefore(game.rounds.size)
+            if (pending > 0) Text(
+                "$pending points en litige", Modifier.padding(top = 4.dp),
+                style = MaterialTheme.typography.titleSmall,
+            )
+        }
+    }
+}
+
+@Composable
+private fun RankRow(game: Game, ranked: Ranked, modifier: Modifier) {
+    val entry = ranked.entry
+    val leader = ranked.rank == 1 && game.rounds.isNotEmpty()
+    val colors = if (leader) CardDefaults.cardColors(MaterialTheme.colorScheme.primaryContainer) else CardDefaults.cardColors()
+    val total by animateIntAsState(ranked.total, tween(500), label = "total")
+    Card(modifier.fillMaxWidth(), colors = colors) {
+        Row(
+            Modifier.padding(16.dp, 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("${ranked.rank}", Modifier.width(16.dp), style = MaterialTheme.typography.titleMedium)
+            Avatar(entry.name, game.colorIndex(entry.id))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    entry.name, style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                if (game.teams.isNotEmpty()) Text(
+                    game.activePlayers.filter { it.teamId == entry.id }.joinToString(", ") { it.name },
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                game.target?.let { target ->
+                    val progress by animateFloatAsState(
+                        (ranked.total.toFloat() / target).coerceIn(0f, 1f), tween(500), label = "progression",
+                    )
+                    LinearProgressIndicator(
+                        progress = { progress },
+                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp).clearAndSetSemantics {},
+                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                        drawStopIndicator = {},
+                    )
+                }
+            }
+            Text("$total", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun History(game: Game, modifier: Modifier, onEdit: (Int) -> Unit) {
+    val entries = game.entries
+    val soft = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(modifier) {
+        SectionTitle("Manches")
+        Hint("Touchez une manche pour la corriger.")
+        Card(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+            Column(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp)) {
+                Row(Modifier.padding(vertical = 10.dp)) {
+                    Cell("", 44)
+                    entries.forEach { Cell(it.name, 84, FontWeight.Bold) }
+                    Cell("Donne", 84, FontWeight.Bold)
+                }
+                if (entries.any { it.startScore != 0 }) Row(Modifier.padding(vertical = 10.dp)) {
+                    Cell("Dép.", 44, color = soft)
+                    entries.forEach { Cell(if (it.startScore != 0) signed(it.startScore) else "–", 84) }
+                }
+                // La plus récente en haut : c'est elle qu'on vérifie ou corrige.
+                game.rounds.indices.reversed().forEach { i ->
+                    val round = game.rounds[i]
+                    HorizontalDivider(Modifier.width((44 + 84 * (entries.size + 1)).dp), color = MaterialTheme.colorScheme.outlineVariant)
+                    Row(Modifier.clickable { onEdit(i) }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Cell("${i + 1}", 44, color = soft)
+                        entries.forEach { e ->
+                            val score = round.scores[e.id]
+                            Cell(
+                                score?.let(::signed) ?: "–", 84,
+                                color = if (score != null && score < 0) MaterialTheme.colorScheme.error else LocalContentColor.current,
+                            )
+                        }
+                        Cell(game.players.find { it.id == round.dealerId }?.name.orEmpty(), 84, color = soft)
                     }
                 }
             }
@@ -152,63 +282,12 @@ private fun DealerCard(game: Game, onPick: (Int) -> Unit) {
 }
 
 @Composable
-private fun Ranking(game: Game) {
-    val rule = if (game.highWins) "le plus haut gagne" else "le plus bas gagne"
-    val limit = game.target?.let { " · fin à $it" }.orEmpty()
-    Column {
-        SectionTitle("Classement")
-        Text(rule + limit, style = MaterialTheme.typography.bodySmall)
-        game.ranking.forEach { r ->
-            Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("${r.rank}", Modifier.width(32.dp), style = MaterialTheme.typography.titleMedium)
-                Column(Modifier.weight(1f)) {
-                    Text(r.entry.name, style = MaterialTheme.typography.titleMedium)
-                    if (game.teams.isNotEmpty()) Text(
-                        game.activePlayers.filter { it.teamId == r.entry.id }.joinToString(", ") { it.name },
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-                Text("${r.total}", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            }
-            HorizontalDivider()
-        }
-    }
-}
-
-@Composable
-private fun History(game: Game, onEdit: (Int) -> Unit) {
-    val entries = game.entries
-    val faded = MaterialTheme.colorScheme.onSurfaceVariant
-    Column {
-        SectionTitle("Manches")
-        Text("Touchez une manche pour la corriger.", style = MaterialTheme.typography.bodySmall)
-        Column(Modifier.horizontalScroll(rememberScrollState())) {
-            Row(Modifier.padding(vertical = 8.dp)) {
-                Cell("", 36)
-                entries.forEach { Cell(it.name, 84, FontWeight.Bold) }
-                Cell("Donne", 84, FontWeight.Bold)
-            }
-            if (entries.any { it.startScore != 0 }) Row(Modifier.padding(vertical = 8.dp)) {
-                Cell("Dép.", 36)
-                entries.forEach { Cell(if (it.startScore != 0) signed(it.startScore) else "–", 84) }
-            }
-            game.rounds.forEachIndexed { i, round ->
-                Row(Modifier.clickable { onEdit(i) }.padding(vertical = 12.dp)) {
-                    Cell("${i + 1}", 36)
-                    entries.forEach { e -> Cell(round.scores[e.id]?.let(::signed) ?: "–", 84) }
-                    Text(
-                        game.players.find { it.id == round.dealerId }?.name.orEmpty(),
-                        Modifier.width(84.dp), faded, textAlign = TextAlign.Center,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun Cell(text: String, width: Int, weight: FontWeight? = null) = Text(
-    text, Modifier.width(width.dp), fontWeight = weight, textAlign = TextAlign.Center,
-    maxLines = 1, overflow = TextOverflow.Ellipsis,
+private fun Cell(
+    text: String,
+    width: Int,
+    weight: FontWeight? = null,
+    color: Color = LocalContentColor.current,
+) = Text(
+    text, Modifier.width(width.dp).padding(horizontal = 4.dp), color = color, fontWeight = weight,
+    textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis,
 )

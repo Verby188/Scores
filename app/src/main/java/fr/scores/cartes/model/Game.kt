@@ -18,7 +18,12 @@ data class Team(val id: Int, val name: String)
 
 /** [scores] est indexé par l'identifiant du joueur, ou de l'équipe pour une partie en équipes. */
 @Serializable
-data class Round(val dealerId: Int, val scores: Map<Int, Int>)
+data class Round(
+    val dealerId: Int,
+    val scores: Map<Int, Int>,
+    /** Points en litige, remis en jeu à la manche suivante. */
+    val pending: Int = 0,
+)
 
 /** Ligne de score : un joueur ou une équipe. */
 data class Entry(val id: Int, val name: String, val active: Boolean, val startScore: Int)
@@ -38,7 +43,11 @@ data class Game(
     val highWins: Boolean = type.highWins,
     val target: Int? = type.target,
     val maxRounds: Int? = type.maxRounds,
+    val capotPoints: Int? = type.capotPoints,
+    /** Belote marquée à la dizaine, sur 160 ; faux pour les parties créées avant cette option. */
+    val rounded: Boolean = false,
 ) {
+    val contract get() = if (rounded && type == GameType.BELOTE) ContractRules.BELOTE_ARRONDIE else type.contract
     val activePlayers get() = players.filter { it.active }
     val dealer get() = players.first { it.id == dealerId }
     val nextDealer get() = players.first { it.id == activeAfter(dealerId) }
@@ -46,6 +55,9 @@ data class Game(
     val entries: List<Entry>
         get() = if (teams.isNotEmpty()) teams.map { Entry(it.id, it.name, true, 0) }
         else players.map { Entry(it.id, it.name, it.active, it.startScore) }
+
+    /** Rang stable d'un joueur ou d'une équipe, pour lui garder la même couleur. */
+    fun colorIndex(entryId: Int) = if (entryId < 0) -entryId - 1 else entryId
 
     val activeEntries get() = entries.filter { it.active }
 
@@ -73,11 +85,14 @@ data class Game(
         return (1..players.size).map { players[(start + it) % players.size] }.first { it.active }.id
     }
 
-    fun addRound(scores: Map<Int, Int>) =
-        copy(rounds = rounds + Round(dealerId, scores), dealerId = activeAfter(dealerId))
+    /** Points en litige avant la manche [index]. */
+    fun pendingBefore(index: Int) = rounds.getOrNull(index - 1)?.pending ?: 0
 
-    fun editRound(index: Int, scores: Map<Int, Int>) =
-        copy(rounds = rounds.mapIndexed { i, r -> if (i == index) r.copy(scores = scores) else r })
+    fun addRound(scores: Map<Int, Int>, pending: Int = 0) =
+        copy(rounds = rounds + Round(dealerId, scores, pending), dealerId = activeAfter(dealerId))
+
+    fun editRound(index: Int, scores: Map<Int, Int>, pending: Int = rounds[index].pending) =
+        copy(rounds = rounds.mapIndexed { i, r -> if (i == index) r.copy(scores = scores, pending = pending) else r })
 
     /** Supprimer la dernière manche rend la donne à celui qui l'avait distribuée. */
     fun deleteRound(index: Int): Game {
